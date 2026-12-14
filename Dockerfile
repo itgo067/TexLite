@@ -9,6 +9,8 @@ RUN npm ci
 
 COPY tsconfig.json tsconfig.server.json vite.config.ts ./
 COPY src ./src
+# The build runs scripts/generate-bibtex-parser.mjs, so the scripts folder must be present.
+COPY scripts ./scripts
 RUN npm run build && npm prune --omit=dev
 
 # ---- Runtime stage: Node.js 24 + TeX Live toolchain required by TexLite ----
