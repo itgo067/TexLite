@@ -4,6 +4,7 @@ import { AlertTriangle, CircleHelp, Download, Eraser, FileText, LoaderCircle, Pa
 import type { CompileDiagnostic } from "../compileDiagnostics";
 import type { FileEntry } from "../types";
 import type { CompileArtifact } from "./types";
+import { interceptDownloadClick } from "../download";
 import { appPath } from "../basePath";
 import { FileTypeIcon } from "../fileIcons";
 import { InfoPopover } from "../InfoPopover";
@@ -56,12 +57,12 @@ export function CompileArtifacts({ projectId, mainFile, artifacts, submission, p
           <button type="button" disabled={!artifact.viewable} title={artifact.viewable ? t("editor.viewArtifact") : t("editor.downloadToView")} onClick={() => onView(artifact)}>
             <FileTypeIcon path={artifact.path} size={14} /><span><strong>{artifact.path}</strong><small>{formatBytes(artifact.size, { maximumUnit: "MB" })}</small></span>
           </button>
-          <a href={downloadUrl(artifact.path)} title={t("editor.downloadArtifact")} aria-label={t("editor.downloadArtifact")}><Download size={14} /></a>
+          <a href={downloadUrl(artifact.path)} download={artifact.path.split("/").pop()} title={t("editor.downloadArtifact")} aria-label={t("editor.downloadArtifact")} onClick={(event) => interceptDownloadClick(event, downloadUrl(artifact.path), artifact.path.split("/").pop() ?? "artifact")}><Download size={14} /></a>
         </div>)}
       </div>
       <div className="artifact-preview">
         {loading ? <div className="compile-empty"><LoaderCircle className="spin" size={24} /><span>{t("common.loading")}</span></div>
-          : preview ? <><header><strong>{preview.path}</strong><a href={downloadUrl(preview.path)}><Download size={13} />{t("projects.download")}</a></header><pre>{preview.content}</pre></>
+          : preview ? <><header><strong>{preview.path}</strong><a href={downloadUrl(preview.path)} download={preview.path.split("/").pop()} onClick={(event) => interceptDownloadClick(event, downloadUrl(preview.path), preview.path.split("/").pop() ?? "download")}><Download size={13} />{t("projects.download")}</a></header><pre>{preview.content}</pre></>
             : <div className="compile-empty"><FileText size={24} /><span>{t("editor.selectArtifact")}</span></div>}
       </div>
     </div>}

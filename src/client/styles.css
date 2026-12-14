@@ -77,6 +77,8 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .compact-brand-link { flex: none; }
 .site-title { font-size: 20px; font-weight: 800; letter-spacing: -.04em; }
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.support { color: #737a75; text-align: center; }
+.login-card .oidc-login { display: block; text-align: center; text-decoration: none; }
 .support { color: var(--ui-muted, #737a75); text-align: center; }
 
 .topbar, .editor-topbar { height: 62px; display: flex; align-items: center; padding: 0 26px; background: var(--ui-header-bg, #263a33); color: var(--ui-header-text, #f0f2ee); box-shadow: inset 0 -1px #ffffff0a; }
@@ -1986,6 +1988,10 @@ button.pdf-outline-item:hover, .pdf-outline-close:hover { background: var(--ui-h
 .share-empty { min-height: 90px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; color: var(--ui-muted, #89928c); font-size: 12px; }
 .spin { animation: spin .8s linear infinite; }
 
+.dialog-overlay { position: fixed; z-index: 100; inset: 0; background: rgb(16 27 21 / .18); animation: fade-in .12s ease-out; }
+.dialog-content { position: fixed; z-index: 101; top: 50%; left: 50%; width: min(460px, calc(100vw - 32px)); max-height: min(760px, calc(100vh - 40px)); overflow: auto; transform: translate(-50%, -50%); background: white; border-radius: 12px; box-shadow: 0 25px 80px #0004; animation: dialog-in .15s ease-out; }
+/* 懒猫文件选择器注入层：Radix 模态框会给 body 设 pointer-events:none，这里恢复注入层可点击 */
+.lzc-open-save-chooser, lzc-file-picker { pointer-events: auto; }
 .dialog-overlay { position: fixed; z-index: 100; inset: 0; background: rgb(16 27 21 / .22); animation: fade-in var(--motion-base, 160ms) ease-out; }
 .dialog-content { position: fixed; z-index: 101; top: 50%; left: 50%; width: min(460px, calc(100vw - 32px)); max-height: min(760px, calc(100vh - 40px)); overflow: auto; transform: translate(-50%, -50%); background: var(--ui-raised, white); border: 1px solid var(--ui-border-subtle, #e5eae6); border-radius: 12px; box-shadow: var(--ui-shadow-lg, 0 25px 80px #0004); animation: dialog-in 180ms var(--motion-ease-out, ease-out); }
 .dialog-content.dialog-draggable { transform: translate(calc(-50% + var(--dialog-drag-x, 0px)), calc(-50% + var(--dialog-drag-y, 0px))); animation-name: fade-in; }

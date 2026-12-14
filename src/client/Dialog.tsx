@@ -22,6 +22,15 @@ interface ModalProps {
   draggable?: boolean;
 }
 
+/** Radix 把模态框之外的交互视为"外部交互"并关闭弹窗；懒猫文件选择器注入层不算外部。 */
+function isLazyCatInjectInteraction(event: { detail?: { originalEvent?: Event } }): boolean {
+  const original = event.detail?.originalEvent;
+  const candidates: unknown[] = [original?.target];
+  if (original instanceof FocusEvent) candidates.push(original.relatedTarget);
+  return candidates.some((candidate) => candidate instanceof Element
+    && (candidate.closest(".lzc-open-save-chooser") !== null || candidate.closest("lzc-file-picker") !== null));
+}
+
 interface DragOffset { x: number; y: number }
 interface DragState extends DragOffset { pointerId: number; clientX: number; clientY: number; started: boolean }
 
@@ -92,6 +101,7 @@ export function Modal({ open, title, description, onOpenChange, onEscapeKeyDown,
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className={`dialog-overlay${variant ? ` dialog-${variant}-overlay` : ""}`} />
       <DialogPrimitive.Content ref={contentRef} style={contentStyle} onEscapeKeyDown={onEscapeKeyDown} onCloseAutoFocus={onCloseAutoFocus}
+        onInteractOutside={(event) => { if (isLazyCatInjectInteraction(event)) event.preventDefault(); }}
         data-dragging={dragging || undefined} className={`dialog-content${variant ? ` dialog-${variant}` : ""}${wide ? " dialog-wide" : ""}${extraWide ? " dialog-extra-wide" : ""}${draggable ? " dialog-draggable" : ""}${className ? ` ${className}` : ""}`}>
         <div className={`dialog-header${draggable ? " dialog-drag-handle" : ""}`} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
           <div><DialogPrimitive.Title>{title}</DialogPrimitive.Title>

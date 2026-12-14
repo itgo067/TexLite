@@ -1,4 +1,5 @@
 import { lazy, Suspense, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { lazyWithReload } from "../lazyChunk";
 import { AlignLeft, LoaderCircle, Search } from "lucide-react";
 import { EditorTabs } from "./EditorTabs";
 import { TikzCompileButton } from "./TikzCompileButton";
@@ -21,7 +22,7 @@ import { WorkspaceMobileSyncButton } from "./WorkspaceMobileSyncButton";
 import type { SourceJump } from "./useSyncTeX";
 import { formatShortcutKey } from "../shortcuts";
 
-const LatexEditor = lazy(() => import("../LatexEditor").then((module) => ({ default: module.LatexEditor })));
+const LatexEditor = lazyWithReload(() => import("../LatexEditor").then((module) => ({ default: module.LatexEditor })));
 
 /** Offered while the open file is a standalone TikZ figure the user may edit. */
 export interface WorkspaceFigurePdf {

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useRef, useState } from "react";
+import { lazyWithReload } from "../lazyChunk";
 import { AlertTriangle, CaseSensitive, Eraser, LoaderCircle, Logs, PackageOpen, XCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Panel } from "react-resizable-panels";
@@ -19,7 +20,7 @@ import { CompileArtifacts, CompileCleanup, CompileDiagnosticOutput, CompileOutpu
 import type { MarkdownPreviewHandle } from "./MarkdownPreview";
 import { PdfFontsPanel } from "./PdfFontsPanel";
 
-const PdfPreview = lazy(() => loadPdfPreview().then((module) => ({ default: module.PdfPreview })));
+const PdfPreview = lazyWithReload(() => loadPdfPreview().then((module) => ({ default: module.PdfPreview })));
 const MarkdownPreview = lazy(() => import("./MarkdownPreview"));
 
 /** The active Markdown file; `source` is null until that file's text has loaded. */

@@ -14,12 +14,13 @@ import { ShareDialog } from "./Comments";
 import { CommentComposerDialog } from "./CommentComposerDialog";
 import type { SuggestionDraft } from "../../shared/comments";
 import { LazyModal } from "../LazyLoadBoundary";
+import { lazyWithReload } from "../lazyChunk";
 import type { SelectionHistoryTarget } from "../SelectionHistoryDialog";
 import type { QuickOpenCommand, QuickOpenMode } from "../QuickOpenDialog";
 import { NewFileDialog } from "./NewFileDialog";
 
 const CitationLibraryDialog = lazy(() => import("../CitationLibraryDialog").then((module) => ({ default: module.CitationLibraryDialog })));
-const GitDialog = lazy(() => import("../GitDialog").then((module) => ({ default: module.GitDialog })));
+const GitDialog = lazyWithReload(() => import("../GitDialog").then((module) => ({ default: module.GitDialog })));
 const HistoryDialog = lazy(() => import("../HistoryDialog").then((module) => ({ default: module.HistoryDialog })));
 const SelectionHistoryDialog = lazy(() => import("../SelectionHistoryDialog").then((module) => ({ default: module.SelectionHistoryDialog })));
 const TikzGalleryDialog = lazy(() => import("../tikzGallery/TikzGalleryDialog").then((module) => ({ default: module.TikzGalleryDialog })));

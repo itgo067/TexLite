@@ -1,4 +1,5 @@
 import { formatBytes } from "../formatBytes";
+import { lazyWithReload } from "../lazyChunk";
 import { lazy, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api, apiUpload, isAbortError } from "../api";
@@ -39,7 +40,7 @@ const subscribeCompactActions = (notify: () => void) => {
 const requestKey = (ownership: ProjectOwnershipScope, activity: ProjectActivityScope, page: number, search: string, tag: string, sort: "updated" | "created") =>
   JSON.stringify([ownership, activity, page, search, tag, sort]);
 
-const SystemMetricsDialog = lazy(() => import("../SystemMetricsDialog").then((module) => ({ default: module.SystemMetricsDialog })));
+const SystemMetricsDialog = lazyWithReload(() => import("../SystemMetricsDialog").then((module) => ({ default: module.SystemMetricsDialog })));
 const CitationLibraryDialog = lazy(() => import("../CitationLibraryDialog").then((module) => ({ default: module.CitationLibraryDialog })));
 const AdminUsers = lazy(() => import("./AdminUsers").then((module) => ({ default: module.AdminUsers })));
 const AgentManagement = lazy(() => import("./AgentManagement").then((module) => ({ default: module.AgentManagement })));

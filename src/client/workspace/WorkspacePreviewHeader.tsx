@@ -3,11 +3,15 @@ import { useTranslation } from "react-i18next";
 import { PdfDocumentIcon } from "../PdfDocumentIcon";
 import { MarkdownDocumentIcon } from "../MarkdownDocumentIcon";
 import { formatBytes } from "../formatBytes";
+import { interceptDownloadClick } from "../download";
 import { formatDateTime } from "../dateTime";
 import type { PreviewSurface } from "./types";
 import { LATEX_ENGINE_LABELS, type LatexEngine } from "../../shared/latexEngines";
 
 /** Presentation shared by authenticated workspaces and anonymous readers. */
+const pdfFileNameOf = (mainFile: string) =>
+  `${(mainFile.split("/").pop() ?? "main").replace(/\.tex$/i, "") || "main"}.pdf`;
+
 export function WorkspacePreviewHeader({ mainFile, targetLabel, compiledAt, compiledLabel, engine, sizeBytes, downloadUrl,
   activeSurface, onSelect, diagnosticCount, diagnosticsDisabled = false, markdownFile = "", compiling = false }: {
   mainFile: string; targetLabel: string; compiledAt: string | null; compiledLabel: string;
@@ -31,7 +35,7 @@ export function WorkspacePreviewHeader({ mainFile, targetLabel, compiledAt, comp
       {markdownFile && <button role="tab" aria-selected={activeSurface === "markdown"} className={`markdown-tab${activeSurface === "markdown" ? " active" : ""}`} onClick={() => onSelect("markdown")} title={t("editor.markdown.tabTitle", { path: markdownFile })}><MarkdownDocumentIcon className="markdown-tab-icon" /><span className="markdown-tab-label"><span className="markdown-tab-title">{t("editor.markdown.tab")}</span><small>{markdownFile.split("/").at(-1)}</small></span></button>}
       {diagnosticCount !== undefined && <button role="tab" disabled={diagnosticsDisabled} aria-label={t("editor.outputTabs")} title={diagnosticCount > 0 ? `${t("editor.outputTabs")} (${diagnosticCount})` : t("editor.outputTabs")} aria-selected={activeSurface === "diagnostics"} className={`diagnostics-tab${activeSurface === "diagnostics" ? " active" : ""}`} onClick={() => onSelect("diagnostics")}><ScrollText size={14} aria-hidden /><span className="diagnostics-tab-label">{t("editor.outputTabs")}</span><span className="diagnostic-count">{diagnosticCount}</span></button>}
     </div>
-    {downloadUrl && <a className="pdf-download-top" href={downloadUrl} download title={t("editor.downloadPdf")} aria-label={t("editor.downloadPdf")}><Download size={15} aria-hidden /><span className="pdf-download-label">{t("editor.downloadPdf")}</span></a>}
+    {downloadUrl && <a className="pdf-download-top" href={downloadUrl} download={pdfFileNameOf(mainFile)} title={t("editor.downloadPdf")} aria-label={t("editor.downloadPdf")} onClick={(event) => interceptDownloadClick(event, downloadUrl, pdfFileNameOf(mainFile))}><Download size={15} aria-hidden /><span className="pdf-download-label">{t("editor.downloadPdf")}</span></a>}
     {compiling && <span className="preview-compile-progress" aria-hidden="true" />}
   </div>;
 }

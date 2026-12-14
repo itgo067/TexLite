@@ -81,6 +81,7 @@ export function Login({ site, onLogin }: { site: SiteConfig; onLogin: (user: Use
       <PasswordField label={t("auth.password")} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
       {error && <p className="error" role="alert">{error}</p>}
       <button className="primary auth-submit" type="submit" disabled={submitting} aria-busy={submitting}>{submitting && <LoaderCircle className="spin" size={15} aria-hidden="true" />}{t("auth.login")}</button>
+      {site.oidcEnabled && <a className="primary oidc-login" href="/api/auth/oidc/login">{t("auth.oidcLogin")}</a>}
       {site.adminEmail && <small className="support">{t("auth.contact", { email: site.adminEmail })}</small>}
     </form><SiteFooter />
   </main>;

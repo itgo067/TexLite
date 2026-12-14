@@ -16,6 +16,8 @@ export interface SiteConfig {
   basePath: string;
   /** Server-enforced password policy, exposed for immediate form validation. */
   minPasswordLength: number;
+  /** Whether lazycat OIDC single sign-on is available on this deployment. */
+  oidcEnabled?: boolean;
   /** Server-enforced cap for one citation-library BibTeX entry. */
   maxCitationBibtexBytes: number;
   allowedEngines?: LatexEngine[];

@@ -193,7 +193,7 @@
   },
   "auth": {
     "showPassword": "Show password", "hidePassword": "Hide password",
-    "tagline": "A lightweight LaTeX writing environment", "username": "Username", "password": "Password", "login": "Sign in",
+    "tagline": "A lightweight LaTeX writing environment", "username": "Username", "password": "Password", "login": "Sign in", "oidcLogin": "Sign in with LazyCat",
     "contact": "Need an account? Contact {{email}}", "firstLogin": "Change your temporary password to continue",
     "currentPassword": "Current password", "newPassword": "New password", "confirmPassword": "Confirm new password",
     "updatePassword": "Update password", "mismatch": "The new passwords do not match", "passwordMinimum_one": "At least {{count}} character", "passwordMinimum_other": "At least {{count}} characters", "sessionExpired": "Your session has expired. Please sign in again.", "logout": "Sign out"
