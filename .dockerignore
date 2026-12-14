@@ -1,0 +1,13 @@
+.git
+.github
+.vscode
+node_modules
+dist
+tests
+website
+lazycat
+*.lpk
+*.md
+texlite.config.example.json
+ecosystem.config.cjs
+preview-*.png

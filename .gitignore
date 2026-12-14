@@ -36,3 +36,5 @@ Thumbs.db
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+*.lpk
+lzc-build-image-context.tar
