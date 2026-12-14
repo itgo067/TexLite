@@ -21,6 +21,7 @@ export interface UserRow {
   disabled: number;
   must_change_password: number;
   can_create_projects: number;
+  oidc_sub: string | null;
   show_project_counts?: number;
   created_at: string;
 }
@@ -844,6 +845,10 @@ function applyBaselineMigration(db: DatabaseConnection, context: DatabaseMigrati
   if (!userColumns.some((column) => column.name === "can_create_projects")) {
     db.exec("ALTER TABLE users ADD COLUMN can_create_projects INTEGER NOT NULL DEFAULT 0");
   }
+  if (!userColumns.some((column) => column.name === "oidc_sub")) {
+    db.exec("ALTER TABLE users ADD COLUMN oidc_sub TEXT");
+  }
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_oidc_sub_unique ON users(oidc_sub) WHERE oidc_sub IS NOT NULL");
   const compileRunColumns = db.prepare("PRAGMA table_info(compile_runs)").all() as Array<{ name: string }>;
   if (!compileRunColumns.some((column) => column.name === "main_file")) {
     db.exec("ALTER TABLE compile_runs ADD COLUMN main_file TEXT NOT NULL DEFAULT ''");

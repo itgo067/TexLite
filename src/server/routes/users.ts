@@ -81,7 +81,7 @@ export function registerUserManagementRoutes(app: FastifyInstance, context: User
     const role = body?.role === "admin" ? "admin" : "user";
     const user: UserRow = {
       id: randomUUID(), username, display_name: displayName,
-      password_hash: await hashPassword(password), role, disabled: 0,
+      password_hash: await hashPassword(password), role, disabled: 0, oidc_sub: null,
       must_change_password: 1, can_create_projects: body?.canCreateProjects === true ? 1 : 0, created_at: now()
     };
     refreshAdministrator(request);

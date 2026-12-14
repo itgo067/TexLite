@@ -57,6 +57,14 @@ const CONFIG_LIMITS = {
   gitOperationTimeoutSeconds: [1, 3_600]
 } as const;
 
+export interface OidcConfig {
+  enabled: boolean;
+  issuer: string;
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+}
+
 export interface Config {
   configPath: string;
   siteName: string;
@@ -74,6 +82,7 @@ export interface Config {
   drawioEditorUrl: string;
   drawioBrowserPath?: string;
   sessionDays: number;
+  oidc?: OidcConfig;
   compileTimeoutMs: number;
   maxCompileJobs: number;
   latexmk: string;
@@ -200,11 +209,29 @@ export function loadConfig(configPathOverride?: string): Config {
     editHistoryMaxSegments,
     git: stringSetting("git.binary", process.env.TEXLITE_GIT, fileConfig.git?.binary, CONFIG_DEFAULTS.git, { min: 1, max: 256 }),
     gitOperationTimeoutMs: gitOperationTimeoutSeconds * 1000,
-    githubApiBaseUrl: stringSetting("git.githubApiBaseUrl", process.env.TEXLITE_GITHUB_API_URL, fileConfig.git?.githubApiBaseUrl, CONFIG_DEFAULTS.githubApiBaseUrl, { min: 1, max: 2_048 }).replace(/\/+$/, "")
+    githubApiBaseUrl: stringSetting("git.githubApiBaseUrl", process.env.TEXLITE_GITHUB_API_URL, fileConfig.git?.githubApiBaseUrl, CONFIG_DEFAULTS.githubApiBaseUrl, { min: 1, max: 2_048 }).replace(/\/+$/, ""),
+    oidc: loadOidcConfig()
   };
 
   validateConfig(config);
   return config;
+}
+
+/** OIDC single sign-on settings, populated from platform-injected environment variables (lazycat). */
+export function loadOidcConfig(environment: NodeJS.ProcessEnv = process.env): OidcConfig {
+  const clientId = environment.LAZYCAT_AUTH_OIDC_CLIENT_ID?.trim() ?? "";
+  const clientSecret = environment.LAZYCAT_AUTH_OIDC_CLIENT_SECRET?.trim() ?? "";
+  const issuer = (environment.LAZYCAT_AUTH_OIDC_ISSUER_URI ?? environment.LAZYCAT_AUTH_OIDC_ISSUER ?? "").trim().replace(/\/+$/, "");
+  const domain = (environment.LAZYCAT_APP_DOMAIN ?? "").trim();
+  const enabled = Boolean(clientId && clientSecret && issuer && domain);
+  if (enabled) validateUrl("oidc.issuer", issuer);
+  return {
+    enabled,
+    issuer,
+    clientId,
+    clientSecret,
+    redirectUri: domain ? `https://${domain}/api/auth/oidc/callback` : ""
+  };
 }
 
 /**

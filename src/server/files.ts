@@ -33,7 +33,9 @@ export function createProjectFiles(config: Config, projectId: string): void {
   fs.mkdirSync(outputRoot(config, projectId), { recursive: true, mode: 0o700 });
   fs.writeFileSync(
     path.join(source, "main.tex"),
-    `\\documentclass{article}
+    // ctexart keeps Chinese text renderable with the default xelatex engine;
+    // plain article + Latin Modern silently drops CJK glyphs in the PDF.
+    `\\documentclass{ctexart}
 \\title{New Project}
 \\author{}
 \\date{\\today}

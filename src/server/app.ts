@@ -340,7 +340,6 @@ export async function buildApp(
         }
       }
     });
-
     registerSystemRoutes(routes, {
       config,
       db,

@@ -61,6 +61,7 @@ export function registerSystemRoutes(app: FastifyInstance, context: SystemRouteC
     adminEmail: config.adminEmail,
     basePath: config.basePath,
     minPasswordLength: MIN_PASSWORD_LENGTH,
+    oidcEnabled: config.oidc?.enabled ?? false,
     maxCitationBibtexBytes: MAX_CITATION_BIBTEX_BYTES,
     maxUploadSizeMB: Math.floor(config.maxUploadBytes / 1024 / 1024),
     maxCollaborativeFileSizeMB: Math.floor(maxCollaborativeFileBytes(config) / 1024 / 1024),
