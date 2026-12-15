@@ -106,10 +106,13 @@ jobs:
           ours=${ours#v}
           up="${{ steps.merge.outputs.upstream_ref }}"
           up=${up#v}
-          if [ "$up" != "none" ] && [ -n "$up" ] && [ "$up" != "$ours" ]; then
+          bump=$(echo "$ours" | awk -F. '{$3=$3+1; print $1"."$2"."$3}')
+          if [ "$up" != "none" ] && [ -n "$up" ] && [ "$up" != "$ours" ] \
+             && [ "$(printf '%s\n%s\n' "$ours" "$up" | sort -V | tail -1)" = "$up" ]; then
             next="$up"
           else
-            next=$(echo "$ours" | awk -F. '{$3=$3+1; print $1"."$2"."$3}')
+            # 上游版本不高于本地（比如本地版本号本来就是自定的），绝不能降级
+            next="$bump"
           fi
           echo "version=$next" >> "$GITHUB_OUTPUT"
           echo "新版本: v$next（本地最新 v$ours）"
