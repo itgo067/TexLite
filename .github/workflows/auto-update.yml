@@ -1,0 +1,196 @@
+name: Auto update from upstream
+
+# 每周六检查上游：有新版本/新提交就自动合并、跑构建校验、打新 tag。
+# 只有合并冲突或构建失败时才会开 issue 等人处理。
+# 定时 workflow 只在默认分支运行，所以本 fork 的默认分支是 lazycat。
+on:
+  schedule:
+    - cron: '0 1 * * 6'   # 周六 09:00 Asia/Shanghai
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只检查不推送'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  packages: write
+  issues: write
+
+env:
+  UPSTREAM: https://github.com/SWUFE-DB-Group/TexLite.git
+  TARGET_BRANCH: lazycat
+  # 上游无 release tag 的项目（如 roundtable）按提交数判断
+  DRY_RUN: ${{ inputs.dry_run || 'false' }}
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.decide.outputs.version }}
+      bumped: ${{ steps.decide.outputs.bumped }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_BRANCH }}
+          fetch-depth: 0
+
+      - name: Detect upstream update and merge
+        id: merge
+        run: |
+          set -uo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream "$UPSTREAM" 2>/dev/null || git remote set-url upstream "$UPSTREAM"
+
+          UBR=$(git ls-remote --symref upstream HEAD | awk '/^ref:/{print $2}' | sed 's|refs/heads/||')
+          # 只拉分支，不拉 tag：本地自打的 tag 与上游同名不同提交，--tags 会被拒绝
+          git fetch --quiet --no-tags upstream "$UBR"
+          base=$(git merge-base HEAD "upstream/$UBR" || true)
+          if [ -z "$base" ]; then ahead=0; else ahead=$(git rev-list --count "$base..upstream/$UBR"); fi
+
+          semver='^v?[0-9]+\.[0-9]+\.[0-9]+$'
+          ours=$(git tag --sort=-v:refname | grep -E "$semver" | head -1 || true)
+          upstream_tags=$(git ls-remote --tags --refs upstream | sed 's|.*refs/tags/||' | grep -E "$semver" | sort -V || true)
+          have=$(git tag | grep -E "$semver" || true)
+          newest=""
+          if [ -n "$upstream_tags" ]; then
+            while read -r t; do
+              [ -z "$t" ] && continue
+              grep -qx "$t" <<< "$have" || { newest="$t"; break; }
+            done < <(echo "$upstream_tags" | tac)
+          fi
+
+          echo "local_latest=${ours:-none}" "upstream_tag=${newest:-none}" "behind=$ahead"
+          if [ -z "$newest" ] && [ "$ahead" -eq 0 ]; then
+            echo "action=none" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+
+          REF="upstream/$UBR"
+          if [ -n "$newest" ]; then
+            git fetch --quiet --no-tags upstream "refs/tags/$newest"
+            REF="$newest"
+          fi
+          echo "merging $REF (${ahead} commits behind)" 
+          if ! git merge --no-edit "$REF" > /tmp/merge.log 2>&1; then
+            git merge --abort || true
+            echo "action=conflict" >> "$GITHUB_OUTPUT"
+            cp /tmp/merge.log /tmp/failure.log
+            exit 0
+          fi
+
+          # 构建校验：能编译才算合并成功
+          if [ -f package.json ] && node -e "const p=require('./package.json');process.exit(p.scripts&&p.scripts.build?0:1)"; then
+            pm=pnpm
+            [ -f pnpm-lock.yaml ] || pm=npm
+            if ! (command -v pnpm >/dev/null || corepack enable >/dev/null 2>&1); then :; fi
+            if ! ($pm install --frozen-lockfile 2>/dev/null || $pm install) > /tmp/build.log 2>&1 \
+               || ! $pm run build >> /tmp/build.log 2>&1; then
+              git reset --hard HEAD@{1} >/dev/null 2>&1 || git reset --hard "origin/$TARGET_BRANCH"
+              echo "action=build_failed" >> "$GITHUB_OUTPUT"
+              tail -60 /tmp/build.log > /tmp/failure.log
+              exit 0
+            fi
+          fi
+
+          echo "action=merged" >> "$GITHUB_OUTPUT"
+          echo "upstream_ref=$newest" >> "$GITHUB_OUTPUT"
+
+      - name: Decide version
+        id: decide
+        if: steps.merge.outputs.action == 'merged'
+        run: |
+          set -euo pipefail
+          semver='^v?[0-9]+\.[0-9]+\.[0-9]+$'
+          ours=$(git tag --sort=-v:refname | grep -E "$semver" | head -1 || echo "v0.0.0")
+          ours=${ours#v}
+          up="${{ steps.merge.outputs.upstream_ref }}"
+          if [ -n "$up" ] && [ "$up" != "none" ]; then
+            up=${up#v}
+            if [ "$(printf '%s\n%s\n' "$ours" "$up" | sort -V | tail -1)" = "$up" ] && [ "$up" != "$ours" ]; then
+              next="$up"
+            else
+              next=$(echo "$ours" | awk -F. '{$3=$3+1; print $1"."$2"."$3}')
+            fi
+          else
+            next=$(echo "$ours" | awk -F. '{$3=$3+1; print $1"."$2"."$3}')
+          fi
+          echo "version=$next" >> "$GITHUB_OUTPUT"
+          echo "新版本: v$next（本地最新 v$ours）"
+
+      - name: Push branch and tag
+        if: steps.merge.outputs.action == 'merged'
+        id: push
+        run: |
+          set -euo pipefail
+          if [ "${DRY_RUN:-false}" = "true" ]; then
+            echo "dry_run: 不推送（版本 v${{ steps.decide.outputs.version }}）"
+            echo "bumped=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git push origin "HEAD:$TARGET_BRANCH"
+          git tag -f "v${{ steps.decide.outputs.version }}" HEAD
+          git push -f origin "refs/tags/v${{ steps.decide.outputs.version }}"
+          echo "bumped=true" >> "$GITHUB_OUTPUT"
+
+      - name: Report failure as an issue
+        if: steps.merge.outputs.action == 'conflict' || steps.merge.outputs.action == 'build_failed'
+        uses: actions/github-script@v7
+        env:
+          REASON: ${{ steps.merge.outputs.action }}
+        with:
+          script: |
+            const fs = require('fs');
+            const log = (() => { try { return fs.readFileSync('/tmp/failure.log','utf8').slice(-4000); } catch { return ''; } })();
+            const reason = process.env.REASON;
+            const title = reason === 'conflict'
+              ? '上游更新合并冲突，需要人工处理'
+              : '上游更新合并后构建失败，需要人工处理';
+            const body = [
+              reason === 'conflict'
+                ? '自动合并上游时出现冲突，已回滚到合并前状态。'
+                : '自动合并成功，但 `install`/`build` 失败，已回滚。',
+              '',
+              '**下一步**：本地 `git fetch upstream && git merge upstream/<branch>`，解决后打 tag 并 push。',
+              '',
+              '```',
+              log,
+              '```',
+              '',
+              `- 检查时间：${new Date().toISOString()}`,
+            ].join('\n');
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo, state: 'open', per_page: 100,
+            });
+            const hit = issues.find(i => i.title === title);
+            if (hit) {
+              await github.rest.issues.update({ owner: context.repo.owner, repo: context.repo.repo, issue_number: hit.number, body });
+            } else {
+              await github.rest.issues.create({ owner: context.repo.owner, repo: context.repo.repo, title, body });
+            }
+
+      - name: Close stale issues after a clean update
+        if: steps.merge.outputs.action == 'none' || steps.push.outputs.bumped == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo, state: 'open', per_page: 100,
+            });
+            for (const issue of issues) {
+              if (issue.title.startsWith('上游更新合并') || issue.title === '上游有更新，待跟进') {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner, repo: context.repo.repo, issue_number: issue.number,
+                  body: '本轮已自动跟版成功，关闭。',
+                });
+                await github.rest.issues.update({ owner: context.repo.owner, repo: context.repo.repo, issue_number: issue.number, state: 'closed' });
+              }
+            }
+
+  build:
+    needs: update
+    if: needs.update.outputs.bumped == 'true'
+    uses: ./.github/workflows/build-image.yml
+    with:
+      tag: v${{ needs.update.outputs.version }}
