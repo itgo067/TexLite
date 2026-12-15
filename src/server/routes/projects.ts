@@ -208,7 +208,7 @@ export function registerProjectCatalogRoutes(app: FastifyInstance, context: Proj
   app.get("/api/projects", async (request, reply) => {
     const user = requireUser(request, reply, db);
     if (!user) return;
-    const query = request.query as { activity?: string; archived?: string; page?: string; pageSize?: string; search?: string; tag?: string; sort?: string; scope?: string; previews?: string };
+    const query = request.query as { activity?: string; archived?: string; page?: string; pageSize?: string; search?: string; tag?: string; sort?: string; favorites?: string; scope?: string; previews?: string };
     const scope: ProjectOwnershipScope = query.scope === "owned" || query.scope === "shared" ? query.scope : "all";
     const requestedPage = Number.parseInt(query.page ?? "1", 10);
     const page = Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1;
@@ -221,6 +221,7 @@ export function registerProjectCatalogRoutes(app: FastifyInstance, context: Proj
         : query.archived === "0" || query.archived === "false" || !search ? "active" : "all";
     const tagId = typeof query.tag === "string" ? query.tag.trim() : "";
     const sortColumn = query.sort === "created" ? "p.created_at" : "p.updated_at";
+    const isFavorite = "EXISTS (SELECT 1 FROM project_favorites f WHERE f.project_id = p.id AND f.user_id = :userId)";
     const isArchived = "EXISTS (SELECT 1 FROM user_project_archives archive WHERE archive.project_id = p.id AND archive.user_id = :userId)";
     const archiveCondition = activity === "all" ? "1" : activity === "archived" ? isArchived : `NOT ${isArchived}`;
     const from = `FROM projects p JOIN users owner ON owner.id = p.owner_id
@@ -251,6 +252,7 @@ export function registerProjectCatalogRoutes(app: FastifyInstance, context: Proj
       )`);
       params.tagId = tagId;
     }
+    if (query.favorites === "1") conditions.push(isFavorite);
     const where = `WHERE ${conditions.join(" AND ")}`;
     const ownershipCondition = scope === "all" ? "" : ` AND p.owner_id ${scope === "owned" ? "=" : "<>"} :userId`;
     // Tab badges span both archive states; pagination counts only visible rows.
@@ -264,15 +266,15 @@ export function registerProjectCatalogRoutes(app: FastifyInstance, context: Proj
     const currentPage = totalPages === 0 ? 1 : Math.min(page, totalPages);
     const rowsParams = { ...params, limit: pageSize, offset: (currentPage - 1) * pageSize };
     const select = `SELECT DISTINCT p.*,
-      ${isArchived} AS archived,
+      ${isArchived} AS archived, ${isFavorite} AS favorite,
       CASE WHEN p.owner_id = :userId THEN 'owner' ELSE pm.permission END AS permission,
       owner.username AS owner_username, owner.display_name AS owner_display_name,
       modifier.username AS last_modified_username, modifier.display_name AS last_modified_display_name,
       (SELECT COUNT(*) FROM project_members members WHERE members.project_id = p.id AND members.user_id <> p.owner_id) AS shared_member_count`;
     const rows = db.prepare(`${select} ${from} ${scopedWhere}
-      ORDER BY ${sortColumn} DESC, p.name COLLATE NOCASE ASC
+      ORDER BY ${sortColumn} DESC, p.name COLLATE NOCASE ASC, p.id
       LIMIT :limit OFFSET :offset`).all(rowsParams);
-    const projects = rows as unknown as Array<ProjectRow & { permission: string; archived: number }>;
+    const projects = rows as unknown as Array<ProjectRow & { permission: string; archived: number; favorite: number }>;
     const projectIds = projects.map((project) => project.id);
     const projectTags = tagsForProjects(db, projectIds, user.id);
     const commentsSummaries = commentsSummaryForProjects(db, projectIds);
@@ -287,7 +289,7 @@ export function registerProjectCatalogRoutes(app: FastifyInstance, context: Proj
         projectTags.get(project.id) ?? [],
         commentsSummaries.get(project.id),
         unreadMentionCounts.get(project.id) ?? 0
-      ), ...(previews.has(project.id) ? { preview: previews.get(project.id) } : {}) })),
+      ), favorite: Boolean(project.favorite), ...(previews.has(project.id) ? { preview: previews.get(project.id) } : {}) })),
       pagination: { page: currentPage, pageSize, total, totalPages },
       counts,
       activeCounts,
@@ -448,6 +450,25 @@ export function registerProjectCatalogRoutes(app: FastifyInstance, context: Proj
         commentsSummaryForProject(db, id)
       )
     };
+  });
+
+  app.put("/api/projects/:id/favorite", async (request, reply) => {
+    const user = requireUser(request, reply, db);
+    if (!user) return;
+    const { id } = request.params as { id: string };
+    if (!accessibleProject(db, id, user)) return apiError(reply, 404, "PROJECT_NOT_FOUND");
+    db.prepare(`INSERT OR IGNORE INTO project_favorites (user_id, project_id, created_at) VALUES (?, ?, ?)`)
+      .run(user.id, id, now());
+    return { ok: true, favorite: true };
+  });
+
+  app.delete("/api/projects/:id/favorite", async (request, reply) => {
+    const user = requireUser(request, reply, db);
+    if (!user) return;
+    const { id } = request.params as { id: string };
+    if (!accessibleProject(db, id, user)) return apiError(reply, 404, "PROJECT_NOT_FOUND");
+    db.prepare("DELETE FROM project_favorites WHERE user_id = ? AND project_id = ?").run(user.id, id);
+    return { ok: true, favorite: false };
   });
 
   app.put("/api/projects/:id/archive", async (request, reply) => {

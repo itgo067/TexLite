@@ -12,8 +12,18 @@ import { LATEX_ENGINE_LABELS, isLatexEngine } from "../../shared/latexEngines";
 import { SubmissionPackage } from "./SubmissionPackage";
 import type { SubmissionPackagePreview } from "../../shared/submissionPackage";
 
-export function CompileDiagnosticOutput({ diagnostics, files, empty, tone, onJump }: {
+function diagnosticHelp(message: string) {
+  if (/Undefined control sequence/i.test(message)) return "ui.command";
+  if (/Missing \$ inserted|math mode/i.test(message)) return "ui.math";
+  if (/Missing } inserted|Too many }|Runaway argument/i.test(message)) return "ui.braces";
+  if (/not found|can't find file/i.test(message)) return "ui.missing";
+  if (/(citation|reference).*undefined/i.test(message)) return "ui.reference";
+  return null;
+}
+
+export function CompileDiagnosticOutput({ diagnostics, files, empty, tone, onJump, onLog }: {
   diagnostics: CompileDiagnostic[];
+  onLog?: () => void;
   files: FileEntry[];
   empty: string;
   tone: "warning" | "error";
@@ -23,13 +33,19 @@ export function CompileDiagnosticOutput({ diagnostics, files, empty, tone, onJum
   const Icon = tone === "error" ? XCircle : AlertTriangle;
   if (!diagnostics.length) return <div className={`compile-empty compile-${tone}`}><Icon size={26} /><span>{empty}</span></div>;
   return <div className={`compile-diagnostic-list compile-${tone}`}>{diagnostics.map((diagnostic, index) => {
-    const projectPath = resolveDiagnosticPath(diagnostic.file, files);
+    const projectPath = resolveDiagnosticPath(diagnostic.file, files, diagnostic.windowsPath);
     const canJump = Boolean(projectPath && diagnostic.line);
-    return <button type="button" disabled={!canJump} className="compile-diagnostic-row" key={`${diagnostic.phase}-${diagnostic.file ?? ""}-${diagnostic.line ?? 0}-${index}`} onClick={() => {
+    const help = diagnosticHelp(diagnostic.message);
+    const unparsed = diagnostic.phase === "system" && diagnostic.message.includes("without a parsed diagnostic");
+    return <div className="diagnostic-item" key={`${diagnostic.phase}-${diagnostic.file ?? ""}-${diagnostic.line ?? 0}-${index}`}>
+    <button type="button" disabled={!canJump} className="compile-diagnostic-row" onClick={() => {
       if (projectPath && diagnostic.line) onJump(projectPath, diagnostic.line, diagnostic.column ?? 1);
     }}>
-      <Icon size={15} /><span><strong>{diagnostic.message}</strong><small>{isLatexEngine(diagnostic.phase) ? LATEX_ENGINE_LABELS[diagnostic.phase] : diagnostic.phase}{projectPath ? ` · ${projectPath}${diagnostic.line ? `:${diagnostic.line}` : ""}` : diagnostic.line ? ` · ${t("editor.lineNumber", { line: diagnostic.line })}` : ""}</small></span>
-    </button>;
+      <Icon size={15} /><span><strong>{unparsed ? t("ui.noDiagnostic") : diagnostic.message}</strong><small>{isLatexEngine(diagnostic.phase) ? LATEX_ENGINE_LABELS[diagnostic.phase] : diagnostic.phase}{projectPath ? ` · ${projectPath}${diagnostic.line ? `:${diagnostic.line}` : ""}` : diagnostic.line ? ` · ${t("editor.lineNumber", { line: diagnostic.line })}` : ""}</small></span>
+    </button>
+    {help && <details><summary>{t("ui.help")}</summary>{t(help)}</details>}
+    {!canJump && onLog && <button type="button" className="diagnostic-log" onClick={onLog}>{t("ui.raw")}</button>}
+    </div>;
   })}</div>;
 }
 
@@ -92,18 +108,25 @@ export function CompileCleanup({ mainFile, disabled, cleaning, onCleanCache, onC
   </div>;
 }
 
-function resolveDiagnosticPath(input: string | undefined, files: FileEntry[]): string | null {
-  if (!input) return null;
+function resolveDiagnosticPath(input: string | undefined, files: FileEntry[], windowsPath = false): string | null {
+  if (!input || input.includes("\uFFFD")) return null;
   const filePaths = files.filter((entry) => entry.type === "file").map((entry) => entry.path);
   const normalized = input.replaceAll("\\", "/").replace(/^\.\//, "");
   if (filePaths.includes(normalized)) return normalized;
+  if (windowsPath && !/^(?:[A-Za-z]:\/|\/)/.test(normalized)) {
+    const key = normalized.toLowerCase();
+    const matches = filePaths.filter(file => file.toLowerCase() === key);
+    if (matches.length || normalized.includes("/")) return matches.length === 1 ? matches[0] : null;
+  }
   if (/^(?:[A-Za-z]:\/|\/\/)/.test(normalized)) {
     // A Windows tool may change the case of a path. Prefer the most specific
     // project suffix over a same-named file at the project root.
     const absolute = normalized.toLowerCase();
     const matches = filePaths.filter((file) => absolute.endsWith(`/${file.toLowerCase()}`))
       .sort((a, b) => b.length - a.length);
-    if (matches.length) return matches[0].length > (matches[1]?.length ?? 0) ? matches[0] : null;
+    if (!matches.length || matches[0].length === matches[1]?.length) return null;
+    if (!matches[0].includes("/") && filePaths.some(file => file.toLowerCase().endsWith("/" + matches[0].toLowerCase()))) return null;
+    return matches[0];
   }
   const suffixMatches = filePaths.filter((filePath) => normalized.endsWith(`/${filePath}`));
   if (suffixMatches.length === 1) return suffixMatches[0];

@@ -62,6 +62,7 @@ export function ProjectGridCard({ removing, onRemovalEnd, onOpenProject, onOpenM
         <ProjectPermissionBadge permission={project.permission} t={t} className="project-card-permission" />
         <ProjectPaper preview={project.preview} />
         <TagMarquee className="project-card-tags" title={project.tags.map((tag) => tag.name).join(", ")}>
+          {menu.favorite && <span className="tag project-star" title={t("ui.favorites")} aria-label={t("ui.favorites")}>★</span>}
           {project.tags.map((tag) => <span className={`tag tag-${tag.color}`} key={tag.id}>
             <span className="tag-dot" aria-hidden="true" /><span className="tag-label">{tag.name}</span>
           </span>)}
@@ -78,15 +79,15 @@ export function ProjectGridCard({ removing, onRemovalEnd, onOpenProject, onOpenM
       </div>
     </button>
     <div className="project-card-badges">
-      {Boolean(project.unreadMentionCount && project.unreadMentionCount > 0) && <button className="project-mentions-badge" type="button"
+      {Boolean(project.unreadMentionCount && project.unreadMentionCount > 0) && <button className="project-activity-action" type="button"
         title={t("projects.unreadMentionsTooltip", { count: project.unreadMentionCount })}
         aria-label={t("projects.unreadMentionsTooltip", { count: project.unreadMentionCount })} onClick={onOpenMention}>
-        <AtSign aria-hidden size={12} /><span>{project.unreadMentionCount}</span>
+        <span className="project-mentions-badge"><AtSign aria-hidden size={10} /><span>{project.unreadMentionCount}</span></span>
       </button>}
-      {Boolean(project.unresolvedCommentCount && project.unresolvedCommentCount > 0) && <button className="project-comments-badge unresolved" type="button"
+      {Boolean(project.unresolvedCommentCount && project.unresolvedCommentCount > 0) && <button className="project-activity-action" type="button"
         data-tooltip={t("projects.unresolvedCount", { count: project.unresolvedCommentCount })}
         aria-label={t("projects.unresolvedCount", { count: project.unresolvedCommentCount })} onClick={onOpenProject}>
-        <MessageSquare aria-hidden size={12} /><span>{project.unresolvedCommentCount}</span>
+        <span className="project-comments-badge unresolved"><MessageSquare aria-hidden size={10} /><span>{project.unresolvedCommentCount}</span></span>
       </button>}
     </div>
     <ProjectActionMenu {...menu} variant="grid" />

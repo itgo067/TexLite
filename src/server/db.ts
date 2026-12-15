@@ -336,6 +336,24 @@ const databaseMigrations: readonly DatabaseMigration[] = [
     db.exec(`ALTER TABLE projects ADD COLUMN icon_color TEXT NOT NULL DEFAULT 'green'
       CHECK (icon_color IN ('green', 'teal', 'blue', 'indigo', 'purple', 'rose', 'amber', 'slate')
         OR (length(icon_color) = 7 AND substr(icon_color, 1, 1) = '#' AND substr(icon_color, 2) NOT GLOB '*[^0-9a-f]*'))`);
+  } },
+  { version: 37, name: "track_comment_anchor_coordinates", apply: (db) => {
+    if (!missingColumn(db, "comments", "anchor_normalized")) return;
+    // Existing installations can contain both disk and editor offsets. Verify
+    // them lazily against the source under its normal project operation.
+    db.exec(`ALTER TABLE comments ADD COLUMN anchor_normalized INTEGER NOT NULL DEFAULT 1 CHECK (anchor_normalized IN (0, 1));
+      UPDATE comments SET anchor_normalized = 0;
+      UPDATE comment_suggestions SET original_text = replace(replace(original_text, char(13,10), char(10)), char(13), char(10))
+        WHERE instr(original_text, char(13)) > 0;`);
+  } },
+  { version: 38, name: "add_project_favorites", apply: (db) => {
+    db.exec(`CREATE TABLE IF NOT EXISTS project_favorites (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, project_id)
+    );
+    CREATE INDEX IF NOT EXISTS project_favorites_project_id ON project_favorites(project_id);`);
   } }
 ];
 

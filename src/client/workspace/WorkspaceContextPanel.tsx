@@ -1,7 +1,8 @@
+import { SlidingTabs } from "../SlidingTabs";
 import { lazy, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Panel, Separator } from "react-resizable-panels";
-import { ArrowDown, ArrowUp, AtSign, ChevronLeft, ChevronRight, MessagesSquare, X } from "lucide-react";
+import { ArrowDown, ArrowUp, AtSign, ChevronDown, ChevronLeft, ChevronRight, MessagesSquare, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Comment, CommentMention, FileEntry, Project, SiteConfig } from "../types";
 import type { EditorPreferences } from "../editorPreferences";
@@ -246,17 +247,17 @@ export function WorkspaceContextPanel({
             <button type="button" onClick={onShowAllComments}><MessagesSquare size={14} aria-hidden />{t("editor.viewAllComments")}</button>
           </div> : <div className="comment-review-controls">
             <div className="comment-review-queue-row">
-              {hasProjectCommentsScope && <div className="comment-review-group" role="group" aria-label={t("editor.commentScope")}>
+              {hasProjectCommentsScope && <SlidingTabs className="comment-review-group" role="group" aria-label={t("editor.commentScope")}>
                 <button type="button" className={commentScope === "file" ? "active" : ""} aria-pressed={commentScope === "file"} onClick={() => selectCommentScope("file")}>{t("editor.commentScopeFile")}</button>
                 <button type="button" className={commentScope === "project" ? "active" : ""} aria-pressed={commentScope === "project"} onClick={() => selectCommentScope("project")}>{t("editor.commentScopeProject")}</button>
-              </div>}
-              <div className="comment-review-group" role="group" aria-label={t("editor.commentFilter")}>
+              </SlidingTabs>}
+              <SlidingTabs className="comment-review-group" role="group" aria-label={t("editor.commentFilter")}>
                 <button type="button" className={commentFilter === "unresolved" ? "active" : ""} aria-pressed={commentFilter === "unresolved"} onClick={() => selectCommentFilter("unresolved")}>{t("editor.commentFilterUnresolved", { count: reviewCounts.unresolved })}</button>
                 <button type="button" className={commentFilter === "resolved" ? "active" : ""} aria-pressed={commentFilter === "resolved"} onClick={() => selectCommentFilter("resolved")}>{t("editor.commentFilterResolved", { count: reviewCounts.resolved })}</button>
-              </div>
+              </SlidingTabs>
               <div className="comment-review-navigation">
                 <button type="button" disabled={currentPosition <= 1} aria-label={t("editor.commentPrevious")} title={t("editor.commentPrevious")} onClick={() => navigateReview(-1)}><ChevronLeft size={14} /></button>
-                <output aria-live="polite">{t("editor.commentPosition", { current: currentPosition, total: visibleComments.length })}</output>
+                <output aria-live="polite">{currentPosition === 0 ? t("ui.count", { count: visibleComments.length }) : t("editor.commentPosition", { current: currentPosition, total: visibleComments.length })}</output>
                 <button type="button" disabled={visibleComments.length === 0 || (currentPosition > 0 && currentPosition >= visibleComments.length)} aria-label={t("editor.commentNext")} title={t("editor.commentNext")} onClick={() => navigateReview(1)}><ChevronRight size={14} /></button>
               </div>
             </div>
@@ -272,6 +273,10 @@ export function WorkspaceContextPanel({
               </button>
               <label className="comment-review-sort" data-texlite-tooltip-always data-tooltip={commentSortHint}>
                 <span className="sr-only">{t("editor.commentSort")}</span>{commentSort === "source" ? <ArrowDown size={12} aria-hidden /> : <ArrowUp size={12} aria-hidden />}
+                <span className="comment-sort-caption" aria-hidden="true">
+                  {t(commentSort === "source" ? "editor.commentSortSourceShort" : "editor.commentSortTimeShort")}
+                  <ChevronDown size={12} />
+                </span>
                 <select value={commentSort} aria-label={`${t("editor.commentSort")}: ${commentSortHint}`}
                   onChange={(event) => { clearReviewFocus(); setCommentSort(event.target.value as CommentReviewSort); }}>
                   <option value="source">{t("editor.commentSortSourceShort")}</option>

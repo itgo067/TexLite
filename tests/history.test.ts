@@ -510,6 +510,44 @@ describe("project history retention", () => {
     expect(fs.readFileSync(path.join(sourceRoot(fixture.config, fixture.projectId), "figure.pdf"), "utf8")).toBe("new PDF");
   });
 
+  it("records a case-only rename and refuses to restore a different spelling of the owner's root", () => {
+    const fixture = createFixture();
+    const { history, projectId, config, db } = fixture;
+    const version = history.record(projectId, "user-1", "initial")!;
+    const dir = sourceRoot(config, projectId);
+    fs.renameSync(path.join(dir, "main.tex"), path.join(dir, "Main.tex"));
+    db.prepare("UPDATE projects SET main_file = 'Main.tex' WHERE id = ?").run(projectId);
+    const moved = history.record(projectId, "user-1", "file", ["main.tex", "Main.tex"])!;
+    expect(moved.changedPaths).toEqual(["Main.tex", "main.tex"]);
+    expect(Object.keys(history.manifest(projectId, moved.id)!.files).sort()).toEqual(["Main.tex", "chapters/intro.tex"]);
+    writeSource(fixture, "Main.tex", "current");
+    expect(() => history.restore(projectId, version.id, undefined, { restoreSettings: false }))
+      .toThrow(expect.objectContaining({ code: "HISTORY_RESTORE_SETTINGS_CONFLICT" }));
+    expect(readSource(fixture, "Main.tex")).toBe("current");
+    expect(fs.readdirSync(dir)).toContain("Main.tex");
+    history.restore(projectId, version.id);
+    expect(fs.readdirSync(dir)).toContain("main.tex");
+    expect(db.prepare("SELECT main_file FROM projects WHERE id = ?").get(projectId)).toEqual({ main_file: "main.tex" });
+  });
+
+  it.each([undefined, "Figure.png"])("protects untracked case aliases during snapshot restore (%s)", (filePath) => {
+    const fixture = createFixture();
+    const { history, projectId, config } = fixture;
+    writeSource(fixture, "Figure.png", "old");
+    history.setFileTracking(projectId, "Figure.png", true);
+    const version = history.record(projectId, "user-1", "initial")!;
+    fs.unlinkSync(path.join(sourceRoot(config, projectId), "Figure.png"));
+    writeSource(fixture, "figure.png", "new");
+    const restore = () => history.restore(projectId, version.id, filePath);
+    if (fs.existsSync(path.join(sourceRoot(config, projectId), "Figure.png"))) {
+      expect(restore).toThrow(expect.objectContaining({ code: "HISTORY_TARGET_CONFLICT" }));
+    } else {
+      restore();
+      expect(readSource(fixture, "Figure.png")).toBe("old");
+    }
+    expect(readSource(fixture, "figure.png")).toBe("new");
+  });
+
   it("starts a new autosave window after changing scope without rewriting an older snapshot", () => {
     vi.useFakeTimers();
     const fixture = createFixture();

@@ -1,15 +1,15 @@
 import fs from "node:fs";
+import { editorText } from "../sourceLines.js";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { requireUser } from "../auth.js";
 import type { Config } from "../config.js";
 import { isCollaborativeTextFile, maxCollaborativeFileBytes } from "../collaboration.js";
 import type { DatabaseConnection } from "../db.js";
-import { normalizeAgentChangeLineEndings } from "../agentChanges.js";
 import { hashText, MAX_SELECTION_HISTORY_OFFSET, type ProjectEditHistoryService } from "../editHistory.js";
 import type { HistoryReason, ProjectHistoryService } from "../history.js";
 import { HISTORY_RETENTION_DELAY_MS } from "../historyRetention.js";
-import { resolveSourcePath, safeRelativePath } from "../files.js";
+import { resolveRecordedSourcePath, resolveSourcePath, safeRelativePath } from "../files.js";
 import { apiError, httpError } from "../http.js";
 import type { DifferencePdfJobs } from "./differencePdf.js";
 import { renderSnapshotDiff, snapshotDiffMain, supplySnapshotDiffImages } from "../snapshotDiff.js";
@@ -96,10 +96,11 @@ export function registerProjectHistoryRoutes(app: FastifyInstance, context: Proj
       const source = resolveSourcePath(config, id, filePath);
       if (!fs.existsSync(source) || !fs.statSync(source).isFile()) return apiError(reply, 404, "FILE_NOT_FOUND", { path: filePath });
       if (fs.statSync(source).size > maxCollaborativeFileBytes(config)) return apiError(reply, 413, "FILE_TOO_LARGE", { path: filePath });
-      const content = fs.readFileSync(source, "utf8");
+      const raw = fs.readFileSync(source, "utf8");
+      const content = editorText(raw);
       if (hashText(content) !== query.sourceHash) return apiError(reply, 409, "SELECTION_HISTORY_SOURCE_CHANGED");
       if (start > end || end > content.length) return apiError(reply, 400, "REQUEST_INVALID");
-      return editHistory.selectionHistory(id, filePath, content, start, end, requestedLimit ?? undefined, offset);
+      return editHistory.selectionHistory(id, filePath, content, start, end, requestedLimit ?? undefined, offset, raw);
     }, { preflight: () => {
       if (!accessibleProject(db, id, user)) throw httpError(404, "PROJECT_NOT_FOUND");
     } });
@@ -132,12 +133,10 @@ export function registerProjectHistoryRoutes(app: FastifyInstance, context: Proj
         try { source = resolveSourcePath(config, id, filePath); }
         catch { continue; }
         if (!fs.existsSync(source) || !fs.statSync(source).isFile() || fs.statSync(source).size > maxCollaborativeFileBytes(config)) continue;
-        const content = fs.readFileSync(source, "utf8");
-        const changes = editHistory.agentChanges(id, filePath, content, user.id);
-        if (changes.length) {
-          const normalized = normalizeAgentChangeLineEndings(changes, content);
-          files.push({ path: filePath, sourceHash: hashText(normalized.source), changes: [...normalized.changes] });
-        }
+        const raw = fs.readFileSync(source, "utf8");
+        const content = editorText(raw);
+        const changes = editHistory.agentChanges(id, filePath, content, user.id, raw);
+        if (changes.length) files.push({ path: filePath, sourceHash: hashText(content), changes });
       }
       return { files };
     }, { preflight: () => {
@@ -296,8 +295,8 @@ export function registerProjectHistoryRoutes(app: FastifyInstance, context: Proj
           comparisonExists = true;
         }
       } else {
-        const current = resolveSourcePath(config, id, filePath);
-        if (fs.existsSync(current) && fs.statSync(current).isFile()) {
+        const current = resolveRecordedSourcePath(config, id, filePath);
+        if (current && fs.existsSync(current) && fs.statSync(current).isFile()) {
           if (fs.statSync(current).size > MAX_TEXT_PREVIEW_BYTES) return apiError(reply, 415, "HISTORY_FILE_PREVIEW_UNSUPPORTED", { path: filePath });
           const bytes = fs.readFileSync(current);
           if (!defaultHistoryTracking(filePath, bytes)) return apiError(reply, 415, "HISTORY_FILE_PREVIEW_UNSUPPORTED", { path: filePath });

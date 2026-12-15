@@ -29,10 +29,13 @@ function render(overrides: Partial<WorkspacePreviewPanelProps> = {}): string {
 }
 
 describe("uncompiled PDF preview", () => {
-  it("places the producing engine before the PDF size and timestamp", async () => {
+  it("shows size and timestamp without a hover tooltip on the PDF tab", async () => {
     await i18n.changeLanguage("en");
     const html = render({ pdfEngine: "xelatex", pdfSizeBytes: 2048, pdfCompiledLabel: "12/03 14:30" });
-    expect(html).toContain("<small>XeLaTeX · 2.0 KB · Updated 12/03 14:30</small>");
+    const tab = html.match(/<button[^>]*class="pdf-tab[^>]*>/)?.[0];
+    expect(tab).toContain("XeLaTeX");
+    expect(tab).not.toMatch(/ title=|data-tooltip|data-texlite-tooltip-always/);
+    expect(html).toContain("<small>2.0 KB · Updated 12/03 14:30</small>");
   });
 
   it("places on-demand font diagnostics before recovery", () => {
@@ -83,6 +86,19 @@ describe("uncompiled PDF preview", () => {
     expect(render({ pdfLoading: true })).not.toContain("preview-empty-uncompiled");
     expect(render({ previewTab: "diagnostics" })).not.toContain("preview-empty-uncompiled");
   });
+});
+
+it.each(["./CHAPTERS/part.tex", "missing/part.tex", "C:/build/�/part.tex"])("does not misdirect Windows diagnostics for %s", file => {
+  const html = render({
+    previewTab: "diagnostics", diagnosticTab: "errors",
+    files: [{ path: "part.tex", type: "file" }, { path: "chapters/part.tex", type: "file" }],
+    compileDiagnostics: { warnings: [], errors: [{
+      phase: "xelatex", severity: "error", file, windowsPath: true,
+      line: 12, message: "Undefined control sequence.", raw: ""
+    }] }
+  });
+  if (file.startsWith("./")) expect(html).toContain("chapters/part.tex:12");
+  else expect(html).toMatch(/disabled="" class="compile-diagnostic-row"/);
 });
 
 it("links a Windows diagnostic to the most specific project file despite differing case", () => {

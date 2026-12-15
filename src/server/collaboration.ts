@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { diskText, editorText } from "./sourceLines.js";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
@@ -156,6 +157,7 @@ interface Room {
 
 interface RoomBootstrap {
   suggestionsRecovered: boolean;
+  legacyState: boolean;
   doc: Y.Doc;
   recoveredState: boolean;
   epoch: string;
@@ -170,11 +172,14 @@ export interface CollaborationPersistEvent {
   durationMs: number;
 }
 
+interface ExternalSourceObserver {
+  beforeFlush: (paths: readonly string[]) => void;
+  written: (paths: readonly string[]) => void;
+  moved: (source: string, destination: string) => void;
+}
+
 export class CollaborationService {
-  private readonly externalSources = new Map<string, {
-    beforeFlush: (paths: readonly string[]) => void;
-    written: (paths: readonly string[]) => void;
-  }>();
+  private readonly externalSources = new Map<string, ExternalSourceObserver>();
   private readonly rooms = new Map<string, Room>();
   private readonly maintenanceProjects = new Map<string, string>();
   private readonly roomInitializations = new Map<string, Promise<Room>>();
@@ -292,14 +297,23 @@ export class CollaborationService {
     // and this synchronous block cannot interleave incoming WebSocket updates.
     for (const file of files) {
       if (this.activeFormatLease(room, file.path)) throw httpError(409, "PROJECT_BUSY");
-      if (!room.allowedPaths.has(file.path) || this.trackedText(room, file.path).toString() !== file.before) {
+      if (!room.allowedPaths.has(file.path) || this.trackedText(room, file.path).toString() !== editorText(file.before)) {
         throw httpError(409, "SEARCH_SOURCE_CHANGED");
       }
     }
     room.doc.transact(() => {
       for (const file of files) {
         const text = this.trackedText(room, file.path);
-        for (const edit of [...file.edits].reverse()) {
+        // Project search uses the original on-disk UTF-16 offsets. Convert
+        // sorted ranges in one pass before applying them in reverse.
+        let cursor = 0, offset = 0;
+        const position = (end: number) => {
+          offset += editorText(file.before.slice(cursor, end)).length;
+          cursor = end;
+          return offset;
+        };
+        const edits = file.edits.map(edit => ({ from: position(edit.from), to: position(edit.to), insert: editorText(edit.insert) }));
+        for (const edit of edits.reverse()) {
           text.delete(edit.from, edit.to - edit.from);
           if (edit.insert) text.insert(edit.from, edit.insert);
         }
@@ -317,7 +331,7 @@ export class CollaborationService {
     try {
       // The journal update refers to this durable CRDT base, including a cold room's item IDs.
       this.persistRoomState(room);
-      const update = prepareSuggestionApplication(this.db, projectId, commentId, room.doc, userId, maxCollaborativeFileBytes(this.config));
+      const update = prepareSuggestionApplication(this.db, projectId, commentId, room.doc, userId, maxCollaborativeFileBytes(this.config), room.persistedContent.get(filePath));
       Y.applyUpdate(room.doc, update, { externalUserId: userId, exact: true });
       const receipt = this.flushRoom(room);
       if (!receipt.ok) throw new SourceFlushError(receipt.failedPaths);
@@ -330,10 +344,7 @@ export class CollaborationService {
   }
 
   /** Active external writers reconcile disk edits before an autosave can overwrite them. */
-  observeExternalSources(projectId: string, observer: {
-    beforeFlush: (paths: readonly string[]) => void;
-    written: (paths: readonly string[]) => void;
-  }): () => void {
+  observeExternalSources(projectId: string, observer: ExternalSourceObserver): () => void {
     this.externalSources.set(projectId, observer);
     return () => { if (this.externalSources.get(projectId) === observer) this.externalSources.delete(projectId); };
   }
@@ -353,7 +364,8 @@ export class CollaborationService {
     // A cold room may have hydrated this disk revision before the observer's
     // next scan. Let its caller record that external transition. An identical
     // still-dirty human draft, however, already has its own edit attribution.
-    if (text.toString() === content) return room.persistedContent.get(filePath) !== content;
+    content = editorText(content);
+    if (text.toString() === content) return editorText(room.persistedContent.get(filePath) ?? "") !== content;
     const diffs = makeDiff(text.toString(), content, { checkLines: true, timeout: 1 });
     room.doc.transact(() => {
       let offset = 0;
@@ -448,7 +460,7 @@ export class CollaborationService {
     const filePath = safeRelativePath(filePathInput);
     room.allowedPaths.add(filePath);
     room.persistedContent.set(filePath, content);
-    room.doc.transact(() => replaceText(this.trackedText(room, filePath), content), HTTP_ORIGIN);
+    room.doc.transact(() => replaceText(this.trackedText(room, filePath), editorText(content)), HTTP_ORIGIN);
     room.lastModifiedUserId = userId;
     room.persistedRevision += 1;
     room.persistedAt = new Date().toISOString();
@@ -552,7 +564,7 @@ export class CollaborationService {
     if (!room) return null;
     const filePath = safeRelativePath(filePathInput);
     if (!room.allowedPaths.has(filePath)) return null;
-    return this.trackedText(room, filePath).toString();
+    return diskText(this.trackedText(room, filePath).toString(), room.persistedContent.get(filePath) ?? "", room.pendingCommentEdits.get(filePath));
   }
 
   /**
@@ -581,7 +593,7 @@ export class CollaborationService {
   }
 
   movePath(projectId: string, sourceInput: string, destinationInput: string, userId: string): void {
-    this.externalSources.get(projectId)?.written([sourceInput, destinationInput]);
+    this.externalSources.get(projectId)?.moved(sourceInput, destinationInput);
     const room = this.rooms.get(projectId);
     if (!room) {
       this.invalidateProject(projectId);
@@ -599,8 +611,8 @@ export class CollaborationService {
         replaceText(this.trackedText(room, oldPath), "");
         room.allowedPaths.delete(oldPath);
         room.allowedPaths.add(nextPath);
+        room.persistedContent.set(nextPath, room.persistedContent.get(oldPath) ?? content);
         room.persistedContent.delete(oldPath);
-        room.persistedContent.set(nextPath, content);
       }
     }, HTTP_ORIGIN);
     room.lastModifiedUserId = userId;
@@ -893,6 +905,7 @@ export class CollaborationService {
     let doc = new Y.Doc();
     try {
       let recoveredState = false;
+      let legacyState = false;
       let persistedState: Buffer | null = null;
       try {
         persistedState = await fs.promises.readFile(collaborationStatePath(this.config, projectId));
@@ -901,7 +914,8 @@ export class CollaborationService {
       }
       if (persistedState) {
         try {
-          Y.applyUpdate(doc, persistedState, DISK_ORIGIN);
+          legacyState = !persistedState.subarray(0, STATE_FORMAT.length).equals(STATE_FORMAT);
+          Y.applyUpdate(doc, collaborationStateUpdate(persistedState), DISK_ORIGIN);
           recoveredState = true;
         } catch {
           // Malformed Yjs data is recoverable because source files remain the
@@ -914,7 +928,7 @@ export class CollaborationService {
       const suggestionsRecovered = recoverSuggestionApplications(this.db, projectId, doc, recoveredState);
       const epoch = await collaborationEpochAsync(this.config, projectId, recoveredState);
       const files = await this.readCollaborativeFiles(projectId);
-      return { doc, recoveredState, epoch, files, suggestionsRecovered };
+      return { doc, recoveredState, epoch, files, suggestionsRecovered, legacyState };
     } catch (error) {
       doc.destroy();
       throw error;
@@ -1016,6 +1030,7 @@ export class CollaborationService {
     }
     this.sanitizeCompileStates(room);
     let recoveredDirty = false;
+    let normalizedRecovery = false;
     const diskPaths = new Set<string>();
     room.doc.transact(() => {
       for (const file of bootstrap.files) {
@@ -1027,11 +1042,18 @@ export class CollaborationService {
         // the stable identifier before getText() materializes the public type.
         const hasRecoveredText = bootstrap.recoveredState && room.doc.share.has(name);
         const text = this.trackedText(room, file.path);
-        if (hasRecoveredText && text.toString() !== file.content && !this.externalSources.has(projectId)) {
+        const content = editorText(file.content);
+        if (hasRecoveredText && text.toString().includes("\r")) {
+          normalizedRecovery = true;
+          // Apply one forward delta so Yjs doesn't rescan from the beginning
+          // for each line, while keeping IDs for all unchanged text.
+          normalizeRecoveredText(text);
+        }
+        if (hasRecoveredText && text.toString() !== content && !this.externalSources.has(projectId)) {
           room.dirtyPaths.add(file.path);
           recoveredDirty = true;
         } else {
-          replaceText(text, file.content);
+          replaceText(text, content);
         }
         room.observedContent.set(file.path, text.toString());
       }
@@ -1087,7 +1109,7 @@ export class CollaborationService {
       // Persist a corrected state even when an oversized recovered document was
       // reverted to the source file and no source write remains dirty.
       if (recoveredDirty || rejectedRecoveredPaths.length > 0 || bootstrap.suggestionsRecovered) this.flushRoom(room);
-      else if (recoveredMetadataChanged) this.scheduleStateSave(room);
+      else if (recoveredMetadataChanged || normalizedRecovery || bootstrap.legacyState) this.scheduleStateSave(room);
     } catch (error) {
       this.disposeRoom(room);
       throw error;
@@ -1686,7 +1708,7 @@ export class CollaborationService {
     const target = collaborationStatePath(this.config, room.projectId);
     const temporary = `${target}.tmp`;
     fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(temporary, Y.encodeStateAsUpdate(room.doc), { mode: 0o600 });
+    fs.writeFileSync(temporary, Buffer.concat([STATE_FORMAT, Y.encodeStateAsUpdate(room.doc)]), { mode: 0o600 });
     fs.renameSync(temporary, target);
     room.stateDirty = false;
   }
@@ -1718,12 +1740,13 @@ export class CollaborationService {
       }
       const next = this.trackedText(room, filePath).toString();
       const previous = room.persistedContent.get(filePath) ?? "";
-      if (next === previous) {
+      if (next === editorText(previous)) {
         room.dirtyPaths.delete(filePath);
         finalizedPaths.add(filePath);
         continue;
       }
-      const size = Buffer.byteLength(next, "utf8");
+      const output = diskText(next, previous, room.pendingCommentEdits.get(filePath));
+      const size = Buffer.byteLength(output, "utf8");
       if (size > maxCollaborativeFileBytes(this.config)) {
         failedPaths.push(filePath);
         continue;
@@ -1737,7 +1760,7 @@ export class CollaborationService {
       }
       const temporary = `${absolute}.collaboration-${process.pid}-${randomUUID()}.tmp`;
       try {
-        fs.writeFileSync(temporary, next, { encoding: "utf8", mode: 0o600 });
+        fs.writeFileSync(temporary, output, { encoding: "utf8", mode: 0o600 });
         fs.renameSync(temporary, absolute);
       } catch (error) {
         fs.rmSync(temporary, { force: true });
@@ -1745,7 +1768,7 @@ export class CollaborationService {
         continue;
       }
       if (!room.pendingCommentSources.has(filePath)) room.pendingCommentSources.set(filePath, previous);
-      room.persistedContent.set(filePath, next);
+      room.persistedContent.set(filePath, output);
       room.dirtyPaths.delete(filePath);
       finalizedPaths.add(filePath);
       changed = true;
@@ -1873,9 +1896,9 @@ export class CollaborationService {
     const limit = maxCollaborativeFileBytes(this.config);
     for (const filePath of [...room.dirtyPaths]) {
       const text = this.trackedText(room, filePath);
-      if (Buffer.byteLength(text.toString(), "utf8") <= limit) continue;
       const previous = room.persistedContent.get(filePath) ?? "";
-      room.doc.transact(() => replaceText(text, previous), DISK_ORIGIN);
+      if (Buffer.byteLength(diskText(text.toString(), previous, room.pendingCommentEdits.get(filePath)), "utf8") <= limit) continue;
+      room.doc.transact(() => replaceText(text, editorText(previous)), DISK_ORIGIN);
       room.dirtyPaths.delete(filePath);
       room.rejectedPaths.add(filePath);
       rejected.push(filePath);
@@ -1922,6 +1945,27 @@ function roomHasPendingChanges(room: Room): boolean {
 
 export function collaborationStatePath(config: Config, projectId: string): string {
   return path.join(outputRoot(config, projectId), ".texlite", "collaboration.bin");
+}
+
+// Older servers decode the first field as a varuint. An overflowing prefix
+// makes them rebuild from disk instead of treating editor LF as unsaved edits.
+const STATE_FORMAT = Buffer.from([255, 255, 255, 255, 255, 255, 255, 255, 1]);
+
+export function collaborationStateUpdate(state: Buffer): Buffer {
+  return state.subarray(0, STATE_FORMAT.length).equals(STATE_FORMAT) ? state.subarray(STATE_FORMAT.length) : state;
+}
+
+function normalizeRecoveredText(text: Y.Text): void {
+  const source = text.toString();
+  const delta: Array<{ retain: number } | { delete: number } | { insert: string }> = [];
+  let start = 0;
+  for (const match of source.matchAll(/\r/g)) {
+    if (match.index > start) delta.push({ retain: match.index - start });
+    delta.push({ delete: 1 });
+    if (source[match.index + 1] !== "\n") delta.push({ insert: "\n" });
+    start = match.index + 1;
+  }
+  text.applyDelta(delta);
 }
 
 export function collaborationEpochPath(config: Config, projectId: string): string {

@@ -82,10 +82,11 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
-      - name: Exercise Windows process trees, Agent lifecycle, and file paths
+      - name: Exercise Windows process trees, background commands, Agent lifecycle, and file paths
         run: >-
           npm test --
           tests/windowsProcessTree.test.ts
+          tests/windowsBackgroundCommands.test.ts
           tests/drawioOwnedBrowser.test.ts
           tests/agentExecutionIntegration.test.ts
           tests/agentExecutionRecovery.test.ts
@@ -96,8 +97,13 @@ jobs:
           tests/projectPaths.test.ts
           tests/compileDiagnostics.test.ts
           tests/synctex.test.ts
+          tests/submissionInputs.test.ts
           tests/zip.test.ts
           tests/projectTemplateImport.test.ts
+      - name: Exercise case-only renames, snapshot restores, TeX references and CRLF upgrades
+        run: >-
+          npx vitest run tests/history.test.ts tests/agents.test.ts tests/projectReferences.test.ts tests/commentSuggestions.test.ts
+          -t "protects untracked case aliases|case-only rename|Windows case matching|CRLF coordinates|mixed line endings|oversized journaled edit"
       - run: npm run build
       - name: Install and start the packed npm artifact
         run: npm run test:package-smoke

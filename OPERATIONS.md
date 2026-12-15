@@ -281,6 +281,13 @@ Compilation output layouts from before 0.2.0 are no longer read. If an old
 project has no PDF preview after upgrading, compile it again. This change does
 not remove source files, comments, or project snapshots.
 
+Migration 37 marks existing comment positions for verification. On first
+access, TexLite checks the quoted text and surrounding context against both
+disk and editor line endings. If the position is ambiguous, the discussion
+remains available as a detached comment and its suggestion cannot be applied.
+To roll back to a release that predates migration 37, restore the matching
+pre-upgrade data backup. Older releases reject newer database schemas.
+
 Uninstalling the package does not remove configuration or data:
 
 ~~~bash
@@ -403,6 +410,15 @@ After upgrading, run `texlite restart` to switch an existing PM2 process to
 these fixed paths. Already-running `texlite start` is a no-op. Old numbered
 logs in `~/.pm2/logs` and PM2's own daemon log are not deleted or rotated by
 TexLite; other PM2 applications are unaffected.
+
+`texlite status` reports the running server version from its health check.
+If an older server does not report a version, it shows `unknown` and lists the
+installed CLI version separately.
+
+Before rolling back, let connected users finish and save, then stop the managed
+instance cleanly and back up its data directory. Older releases cannot recover
+unsaved drafts from the newer on-disk collaboration state format; they reopen
+the saved project files instead.
 
 For a source checkout, `ecosystem.config.cjs` and the `npm run pm2:*` scripts
 remain available. Run exactly one forked instance: cluster mode and multiple
@@ -589,13 +605,13 @@ against the venue's requirements before submitting.
 
 ## Development and verification
 
-Run the API/server watcher and Vite in separate terminals. Development uses a
-dedicated `.texlite-dev/` directory in this repository and port `3001`, so it
-does not reuse or lock the normal user configuration, database, or port `3000`:
+Run the API/server watcher and Vite in separate terminals. The development
+launcher uses `.texlite-dev/` for its configuration and data and port `3009`
+for the backend, separate from the default deployed instance:
 
 ~~~bash
 npm run dev:init   # once: create the development config and administrator
-npm run dev        # API/server: http://127.0.0.1:3001
+npm run dev        # API/server: http://127.0.0.1:3009
 npm run dev:web   # Vite UI:    http://127.0.0.1:5173
 ~~~
 
@@ -604,19 +620,13 @@ and restart both terminals. Vite reads this development configuration, serves
 the matching prefix, and proxies the prefixed API and WebSocket endpoints:
 
 ~~~bash
-npm run dev       # API/server, for example http://127.0.0.1:3001/texlite/
+npm run dev       # API/server, for example http://127.0.0.1:3009/texlite/
 npm run dev:web   # Vite UI, for example http://127.0.0.1:5173/texlite/
 ~~~
 
-Vite proxies API requests to the server. Validate a production-style build
-with:
-
-~~~bash
-npm run typecheck
-npm test
-npm run build
-npm start
-~~~
+See [Testing TexLite locally](NPM_TESTING.md) for source checks, isolated
+browser testing, native TeX Live checks, and testing the installed npm artifact
+without using the deployed service's configuration or data.
 
 ## External agent terminals
 

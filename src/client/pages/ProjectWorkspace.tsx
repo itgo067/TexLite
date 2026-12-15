@@ -1259,6 +1259,13 @@ function ProjectWorkspaceController({ site, user, projectId, preload, mentionId 
     const timer = window.setTimeout(() => setTargetMention((current) => current?.id === targetMention.id ? null : current), 3_000);
     return () => window.clearTimeout(timer);
   }, [activeFile, comments, sidePanel, targetMention]);
+  const [compileSucceeded, setCompileSucceeded] = useState(false);
+  useEffect(() => setCompileSucceeded(false), [projectId, activeMainFile]);
+  useEffect(() => {
+    if (!compileSucceeded) return;
+    const timer = window.setTimeout(() => setCompileSucceeded(false), 1000);
+    return () => window.clearTimeout(timer);
+  }, [compileSucceeded]);
   const saveShortcutMode = workspaceSaveShortcutMode(activeFile, site.allowProjectLatexmkrc === false ? null : project?.latexmkrc, Boolean(drawioPath));
   const {
     pdfUrl, pdfIdentity, pdfCompiledAt, pdfEngine, pdfSizeBytes, pdfLoadingMode, pdfLoading, compileLog, compileDiagnostics, compileOutcome,
@@ -1282,8 +1289,9 @@ function ProjectWorkspaceController({ site, user, projectId, preload, mentionId 
     loadOutline: (signal, mainFile) => loadProjectOutline({ signal }, mainFile),
     onPreviewTab: selectPreviewTab,
     onError: setError,
-    onCompileStart: () => { setError(""); setNotice(""); },
+    onCompileStart: () => { setCompileSucceeded(false); setError(""); setNotice(""); },
     onCompileSuccess: (pdf) => {
+      setCompileSucceeded(true);
       const path = activeFileRef.current;
       if (path) {
         const cursor = sourceCursorStore.getCursor();
@@ -1720,8 +1728,9 @@ function ProjectWorkspaceController({ site, user, projectId, preload, mentionId 
     onSelect: () => setTheme(siteTheme === "dark" ? "light" : "dark")
   });
 
-  return <div className="workspace" data-texlite-tooltips={editorPreferences.showTooltips ? "on" : "off"}>
+  return <div className="workspace" data-dim-pdf={editorPreferences.dimPdfPaper || undefined} data-texlite-tooltips={editorPreferences.showTooltips ? "on" : "off"}>
     <WorkspaceTopbar
+      compileSucceeded={compileSucceeded}
       agentTerminal={showEditor && agentAccess.visible && project.permission !== "read" ? { open: terminalOpen, activeCount: agentAccess.activeCount, toggle: () => setTerminalOpen((value) => !value) } : undefined}
       site={site} project={project} activeFile={drawioPath ?? activeFile} saveStateLabel={drawioPath ? "" : saveStateLabel}
       vimActive={showEditor && !drawioPath && editorPreferences.vimMode && vimActiveFile === activeFile} activeSessions={activeSessions} collaborationStatus={collaborationStatus}
@@ -1753,7 +1762,7 @@ function ProjectWorkspaceController({ site, user, projectId, preload, mentionId 
       <span>{t("editor.collaboration.draftCleanupFailed")}</span>
     </div>}
     <div className={`compile-status-slot${showEditor && terminalOpen ? " is-floating" : ""}`} role="status">
-      {compileStatusMessage && <div className={`compile-status-strip${compileOutcome === "failed" ? " failed" : ""}`}><LoaderCircle className={compileBusy ? "spin" : ""} size={14} aria-hidden="true" /><span>{compileStatusMessage}</span></div>}
+      {compileStatusMessage && <div className={`compile-status-strip${compileOutcome === "failed" ? " failed" : ""}`}>{compileBusy ? <LoaderCircle className="spin" size={14} aria-hidden /> : <AlertTriangle size={14} aria-hidden />}<span>{compileStatusMessage}</span></div>}
     </div>
     {(chktex.error || formatterRecovery || remoteFormatLease) && <div className="client-tool-recoveries">
       {chktex.error && <div className="client-tool-recovery" role="alert" title={chktex.error}><AlertTriangle size={15} /><span><strong>{t("chktex.recoveryTitle")}</strong>{t("chktex.recoveryHint")}</span><div className="client-tool-recovery-actions"><button type="button" onClick={chktex.retry}>{t("common.retry")}</button></div><button type="button" className="formatter-diagnostics-dismiss" title={t("common.close")} aria-label={t("common.close")} onClick={chktex.dismissError}><X size={13} /></button></div>}

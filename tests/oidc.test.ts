@@ -91,7 +91,7 @@ describe("OIDC single sign-on", () => {
     return { location: new URL(response.headers.location as string), cookie, pending };
   }
 
-  function finishLogin(cookie: string, state: string): ReturnType<FastifyInstance["inject"]> {
+  function finishLogin(cookie: string, state: string) {
     return app.inject({
       method: "GET",
       url: `/api/auth/oidc/callback?code=auth-code&state=${encodeURIComponent(state)}`,
@@ -108,6 +108,8 @@ describe("OIDC single sign-on", () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "texlite-oidc-test-"));
     config = {
       configPath: path.join(root, "config.json"), siteName: "Test texLite", adminEmail: "admin@example.test",
+      updatesEnabled: false, tikzGalleryEnabled: false, tikzGalleryDir: path.join(root, "tikz-gallery"),
+      drawioEditorUrl: "https://embed.diagrams.net/?embed=1&proto=json",
       host: "127.0.0.1", port: 3000, dataDir: root, databasePath: path.join(root, "texlite.db"),
       basePath: "/",
       projectsDir: path.join(root, "projects"), clientDir: path.join(root, "client"), sessionDays: 1,
@@ -119,6 +121,7 @@ describe("OIDC single sign-on", () => {
       allowedEngines: ["pdflatex", "xelatex", "lualatex"], extraArgs: [], allowProjectLatexmkrc: true,
       maxUploadBytes: 50 * 1024 * 1024, pdfLoadingStrategy: "auto", pdfRangeThresholdBytes: 5 * 1024 * 1024,
       historyMaxVersions: 200, historyMaxStorageBytes: 512 * 1024 * 1024,
+      editHistoryMaxStorageBytes: 64 * 1024 * 1024, editHistoryMaxSegments: 100,
       git: "git", gitOperationTimeoutMs: 30_000, githubApiBaseUrl: "https://api.github.com"
     };
     fs.mkdirSync(path.join(config.clientDir, "assets"), { recursive: true });

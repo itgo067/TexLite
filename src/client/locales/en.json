@@ -1,4 +1,21 @@
 {
+  "ui": {
+    "count_one": "{{count}} comment",
+    "count_other": "{{count}} comments",
+    "raw": "View original log",
+    "noDiagnostic": "No source location was found. Check the log for the first error.",
+    "help": "How to fix",
+    "command": "Check the command spelling and make sure its package is loaded in the preamble.",
+    "math": "Check that math delimiters are paired and escape literal underscores.",
+    "braces": "Check the matching braces on this and preceding lines.",
+    "missing": "Check the path, filename case and whether the required file or package is available.",
+    "reference": "Check the label or citation key and compile again after updating references.",
+    "filters": "Filters and sort",
+    "allStates": "All",
+    "star": "Add to favorites",
+    "unstar": "Remove from favorites",
+    "favorites": "Favorites"
+  },
   "lazyLoad": {
     "recoveryHint": "This part of TexLite couldn’t load. Save any changes you can, then reload the page."
   },
@@ -237,7 +254,7 @@
     "upload": "Upload project", "uploadDescription": "Upload a ZIP archive. A single top-level folder is removed automatically. Maximum file size: {{size}} MB.",
     "import": "Import project", "uploading": "Uploading ZIP…", "processing": "Processing archive…", "processingHint": "Validating and extracting the archive…", "uploadProgress": "ZIP upload progress", "search": "Search projects…",
     "grid": "Grid", "list": "List", "scope": "Project status", "allActivity": "All", "active": "Active", "archived": "Archived", "archive": "Archive", "unarchive": "Restore", "noArchived": "No archived projects", "allTags": "All tags", "sortBy": "Sort", "sortModified": "Last modified", "sortCreated": "Created", "pagination": "Project pages", "pageOf_one": "Page {{page}} of {{totalPages}} · {{count}} project", "pageOf_other": "Page {{page}} of {{totalPages}} · {{count}} projects", "previousPage": "Previous", "nextPage": "Next",
-    "owner": "Owner", "created": "Created", "modified": "Last modified", "mentionsColumn": "@", "actions": "Actions", "openProject": "Open {{project}}", "projectActions": "Actions for {{project}}", "relativeHoursPast": "{{hours}}h ago", "relativeHoursMinutesPast": "{{hours}}h {{minutes}}m ago", "relativeHoursFuture": "in {{hours}}h", "relativeHoursMinutesFuture": "in {{hours}}h {{minutes}}m", "relativeDaysPast": "{{days}}d ago", "relativeDaysHoursPast": "{{days}}d {{hours}}h ago", "relativeDaysFuture": "in {{days}}d", "relativeDaysHoursFuture": "in {{days}}d {{hours}}h",
+    "owner": "Owner", "created": "Created", "modified": "Last modified", "actions": "Actions", "openProject": "Open {{project}}", "projectActions": "Actions for {{project}}", "relativeHoursPast": "{{hours}}h ago", "relativeHoursMinutesPast": "{{hours}}h {{minutes}}m ago", "relativeHoursFuture": "in {{hours}}h", "relativeHoursMinutesFuture": "in {{hours}}h {{minutes}}m", "relativeDaysPast": "{{days}}d ago", "relativeDaysHoursPast": "{{days}}d {{hours}}h ago", "relativeDaysFuture": "in {{days}}d", "relativeDaysHoursFuture": "in {{days}}d {{hours}}h",
     "comments": "Comments", "unresolvedCommentsTooltip_one": "{{unresolved}} unresolved / {{total}} total comment", "unresolvedCommentsTooltip_other": "{{unresolved}} unresolved / {{total}} total comments", "unresolvedCount": "{{count}} unresolved", "unreadMentionsTooltip_one": "{{count}} unread", "unreadMentionsTooltip_other": "{{count}} unread",
     "byUser": "By {{user}}", "deletedUser": "Deleted user", "filterTags": "Filter by tag", "rename": "Rename", "renameTitle": "Rename project", "duplicate": "Duplicate", "duplicating": "Duplicating…", "duplicateTitle": "Duplicate project", "duplicateDescription": "Copy {{project}} with its files and settings, but not members, comments, Git history or compile output.",
     "transfer": "Transfer", "transferOwnership": "Transfer ownership", "transferDescription": "Choose a new owner for {{project}}.", "newOwner": "New owner", "chooseNewOwner": "Choose a user", "noTransferUsers": "No other active users", "transferWarning": "You keep read/write access. Files, history, comments and members stay. Backups use the new owner's GitHub token; yours stays in your account.",
@@ -667,6 +684,7 @@
     "dictionary": "Project dictionary", "dictionaryDescription": "Ignore Harper spelling issues for these words. Shared with project members.", "dictionaryPlaceholder": "Add a custom word", "addWord": "Add word", "dictionaryEmpty": "No custom words yet.",
     "harperCliStatus": { "checking": "Checking", "available": "Available", "unavailable": "Unavailable", "error": "Status unknown" }, "harperCliRetry": "Recheck Harper CLI",
     "showTooltips": "Show interface tooltips",
+    "dimPdfPaper": "Dim PDF paper in dark mode",
     "showPdfOutline": "Show PDF outline",
     "showPdfOutlineHint": "Shows embedded PDF bookmarks. If your template allows it, add <code>{{latex}}</code> to the LaTeX preamble and recompile.",
     "lineWrapping": "Wrap long lines", "mathPreviewOnHover": "Preview math on hover", "citationHover": "Show citation details on hover", "spellCheck": "Check spelling", "vimMode": "Vim keybindings", "vimModeDescription": "Use Vim normal/insert/visual modes in this editor.", "vimHelp": "View help", "formatOnCompile": "Format LaTeX before compiling", "formatRequiresWrite": "Formatting requires permission to edit this project.", "formatterDescription": "LaTeX uses tex-fmt; BibTeX uses bibtex-tidy.", "formatterInstall": "View tex-fmt", "bibtexTidyInstall": "View bibtex-tidy", "texFmtOptions": "tex-fmt options (TOML)", "texFmtOptionsPlaceholder": "wrap = false", "openFilesInTabs": "Open files in editor tabs", "writingIssues_one": "{{count}} writing issue ({{uniqueCount}} unique)", "writingIssues_other": "{{count}} writing issues ({{uniqueCount}} unique)", "spellCheckFirst": "First writing issue", "spellCheckPrevious": "Previous writing issue", "spellCheckNext": "Next writing issue", "spellCheckLast": "Last writing issue", "spellCheckPosition": "{{current}}/{{total}}",

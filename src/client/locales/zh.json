@@ -1,4 +1,21 @@
 {
+  "ui": {
+    "count_one": "共 {{count}} 条",
+    "count_other": "共 {{count}} 条",
+    "raw": "查看原始日志",
+    "noDiagnostic": "未能定位错误，请在日志中查看首条报错。",
+    "help": "排查建议",
+    "command": "检查命令拼写，确认已在导言区引入对应宏包。",
+    "math": "检查数学定界符是否配对，正文中的下划线需要转义。",
+    "braces": "检查本行及前几行的花括号是否配对。",
+    "missing": "检查路径、文件名大小写，以及所需文件或宏包是否存在。",
+    "reference": "检查标签或引用键，更新引用后重新编译。",
+    "filters": "筛选与排序",
+    "allStates": "全部状态",
+    "star": "加入收藏",
+    "unstar": "取消收藏",
+    "favorites": "收藏"
+  },
   "lazyLoad": {
     "recoveryHint": "此功能未能加载。请尽可能保存修改，然后刷新页面。"
   },
@@ -233,7 +250,7 @@
     "noArchivedDescription": "已完成的项目可归档，随时可恢复。", "backToActive": "返回活跃项目",
     "upload": "上传项目", "uploadDescription": "上传 ZIP 压缩包；若只有一个顶层目录会自动去除。单文件最大 {{size}} MB。", "import": "导入项目", "uploading": "正在上传 ZIP…", "processing": "正在解析压缩包…", "processingHint": "正在校验并解压…", "uploadProgress": "ZIP 上传进度", "search": "搜索项目…", "grid": "网格", "list": "列表", "allTags": "全部标签",
     "sortBy": "排序", "sortModified": "最后修改时间", "sortCreated": "创建时间", "scope": "项目状态", "allActivity": "全部", "active": "活跃", "archived": "已归档", "archive": "归档", "unarchive": "取消归档", "noArchived": "还没有归档项目", "pagination": "项目分页", "pageOf_one": "第 {{page}} / {{totalPages}} 页 · 共 {{count}} 个项目", "pageOf_other": "第 {{page}} / {{totalPages}} 页 · 共 {{count}} 个项目", "previousPage": "上一页", "nextPage": "下一页",
-    "owner": "所有者", "created": "创建时间", "modified": "最后修改", "mentionsColumn": "消息", "actions": "操作", "openProject": "打开“{{project}}”", "projectActions": "“{{project}}”的操作", "relativeHoursPast": "{{hours}} 小时前", "relativeHoursMinutesPast": "{{hours}} 小时 {{minutes}} 分钟前", "relativeHoursFuture": "{{hours}} 小时后", "relativeHoursMinutesFuture": "{{hours}} 小时 {{minutes}} 分钟后", "relativeDaysPast": "{{days}} 天前", "relativeDaysHoursPast": "{{days}} 天 {{hours}} 小时前", "relativeDaysFuture": "{{days}} 天后", "relativeDaysHoursFuture": "{{days}} 天 {{hours}} 小时后", "byUser": "由 {{user}} 修改", "deletedUser": "已删除用户",
+    "owner": "所有者", "created": "创建时间", "modified": "最后修改", "actions": "操作", "openProject": "打开“{{project}}”", "projectActions": "“{{project}}”的操作", "relativeHoursPast": "{{hours}} 小时前", "relativeHoursMinutesPast": "{{hours}} 小时 {{minutes}} 分钟前", "relativeHoursFuture": "{{hours}} 小时后", "relativeHoursMinutesFuture": "{{hours}} 小时 {{minutes}} 分钟后", "relativeDaysPast": "{{days}} 天前", "relativeDaysHoursPast": "{{days}} 天 {{hours}} 小时前", "relativeDaysFuture": "{{days}} 天后", "relativeDaysHoursFuture": "{{days}} 天 {{hours}} 小时后", "byUser": "由 {{user}} 修改", "deletedUser": "已删除用户",
     "comments": "批注", "unresolvedCommentsTooltip_one": "{{unresolved}} 条未解决批注 / 共 {{total}} 条", "unresolvedCommentsTooltip_other": "{{unresolved}} 条未解决批注 / 共 {{total}} 条", "unresolvedCount": "{{count}} 条待解决", "unreadMentionsTooltip_one": "{{count}} 条未读", "unreadMentionsTooltip_other": "{{count}} 条未读",
     "filterTags": "按标签过滤", "rename": "重命名", "renameTitle": "重命名项目", "duplicate": "复制项目", "duplicating": "正在复制…", "duplicateTitle": "复制项目", "duplicateDescription": "复制 {{project}} 的文件和设置，不含成员、批注、Git 历史及编译输出。", "download": "下载",
     "transfer": "转让", "transferOwnership": "转让项目", "transferDescription": "为“{{project}}”选择新的所有者。", "newOwner": "新所有者", "chooseNewOwner": "请选择用户", "noTransferUsers": "没有其他可用用户", "transferWarning": "你将保留读写权限，文件、历史、批注和成员不变。备份改用新所有者的 GitHub token，你的 token 仍保留在个人账户中。",
@@ -656,6 +673,7 @@
     "dictionary": "项目词典", "dictionaryDescription": "Harper 会忽略这些单词的拼写问题。项目成员共享此词典。", "dictionaryPlaceholder": "添加自定义词", "addWord": "添加词", "dictionaryEmpty": "暂未添加自定义词。",
     "harperCliStatus": { "checking": "检测中", "available": "可用", "unavailable": "不可用", "error": "状态未知" }, "harperCliRetry": "重新检测 Harper CLI",
     "showTooltips": "显示界面悬停提示",
+    "dimPdfPaper": "深色主题下调暗 PDF 纸张",
     "showPdfOutline": "显示 PDF 大纲",
     "showPdfOutlineHint": "大纲来自 PDF 内嵌书签。如果模板允许，可在 LaTeX 导言区添加 <code>{{latex}}</code>，再重新编译。",
     "lineWrapping": "自动换行", "mathPreviewOnHover": "悬停预览数学公式", "citationHover": "悬停显示引用信息", "spellCheck": "启用拼写检查", "vimMode": "Vim 键位", "vimModeDescription": "在当前编辑器中使用 Vim 的普通、插入和可视模式。", "vimHelp": "查看帮助", "formatOnCompile": "编译前自动格式化 LaTeX", "formatRequiresWrite": "需要项目编辑权限才能使用格式化。", "formatterDescription": "LaTeX 使用 tex-fmt，BibTeX 使用 bibtex-tidy。", "formatterInstall": "查看 tex-fmt", "bibtexTidyInstall": "查看 bibtex-tidy", "texFmtOptions": "tex-fmt 参数（TOML）", "texFmtOptionsPlaceholder": "wrap = false", "openFilesInTabs": "在编辑器标签页中打开文件", "writingIssues_one": "发现 {{count}} 个写作问题（去重后 {{uniqueCount}} 个）", "writingIssues_other": "发现 {{count}} 个写作问题（去重后 {{uniqueCount}} 个）", "spellCheckFirst": "第一个写作问题", "spellCheckPrevious": "上一个写作问题", "spellCheckNext": "下一个写作问题", "spellCheckLast": "最后一个写作问题", "spellCheckPosition": "第 {{current}}/{{total}} 个",

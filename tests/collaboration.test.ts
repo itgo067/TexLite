@@ -13,7 +13,7 @@ import * as decoding from "lib0/decoding";
 import * as syncProtocol from "y-protocols/sync";
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from "y-protocols/awareness";
 import { buildApp } from "../src/server/app.js";
-import { CollaborationService, collaborationEpochPath, collaborationStatePath, maxCollaborativeFileBytes } from "../src/server/collaboration.js";
+import { CollaborationService, collaborationEpochPath, collaborationStatePath, collaborationStateUpdate, maxCollaborativeFileBytes } from "../src/server/collaboration.js";
 import type { Config } from "../src/server/config.js";
 import { openDatabase, type DatabaseConnection, type UserRow } from "../src/server/db.js";
 import { digestToken, hashPassword } from "../src/server/security.js";
@@ -209,6 +209,26 @@ describe("project collaboration", () => {
       expect(allRead.json()).toMatchObject({ changed: 1 });
       await waitFor(() => revision() !== before);
       expect(await unread()).toEqual([]);
+    } finally { peer.destroy(); }
+  });
+
+  it("uses editor offsets across CRLF lines and preserves mixed endings on flush", async () => {
+    const headers = { cookie: adminCookie };
+    const { project } = (await app.inject({ method: "POST", url: "/api/projects", headers, payload: { name: "CRLF" } })).json();
+    const file = path.join(config.projectsDir, project.id, "source", "main.tex");
+    fs.writeFileSync(file, "abc\r\ndef\nghi");
+    const peer = await TestPeer.connect(app, project.id, adminCookie, { id: adminId, username: "admin", name: "Administrator" });
+    try {
+      const text = peer.doc.getText("source:main.tex");
+      expect(text.toString()).toBe("abc\ndef\nghi");
+      peer.doc.transact(() => { text.delete(8, 1); text.insert(8, "X"); });
+      expect((await peer.flush()).ok).toBe(true);
+      expect(fs.readFileSync(file, "utf8")).toBe("abc\r\ndef\nXhi");
+      const response = await app.inject({ method: "POST", url: "/api/projects/" + project.id + "/comments", headers,
+        payload: { path: "main.tex", startOffset: 8, endOffset: 11, content: "Third line",
+          sourceHash: createHash("sha256").update(text.toString()).digest("hex") } });
+      expect(response.statusCode, response.body).toBe(201);
+      expect(response.body).toContain("Xhi");
     } finally { peer.destroy(); }
   });
 
@@ -552,7 +572,7 @@ describe("project collaboration", () => {
       const diskContent = fs.readFileSync(path.join(config.projectsDir, projectId, "source", "main.tex"), "utf8");
       expect(diskContent).toBe(ownerText.toString());
       const persistedDoc = new Y.Doc();
-      Y.applyUpdate(persistedDoc, fs.readFileSync(collaborationStatePath(config, projectId)));
+      Y.applyUpdate(persistedDoc, collaborationStateUpdate(fs.readFileSync(collaborationStatePath(config, projectId))));
       expect(persistedDoc.getText("source:main.tex").toString()).toBe(diskContent);
       persistedDoc.destroy();
 
@@ -765,14 +785,17 @@ describe("project collaboration", () => {
     }
   });
 
-  it("recovers a Yjs update that was durable before its source-file rename", async () => {
+  it.each(["\n", "\r\n"])("recovers a Yjs update that was durable before its source-file rename (%j)", async (ending) => {
     const created = await app.inject({
       method: "POST", url: "/api/projects", headers: { cookie: adminCookie }, payload: { name: "Crash recovery paper" }
     });
     const projectId = created.json().project.id as string;
     const recoveredContent = "\\documentclass{article}\n\\begin{document}\nRecovered draft.\n\\end{document}\n";
     const persisted = new Y.Doc();
-    persisted.getText("source:main.tex").insert(0, recoveredContent);
+    const file = path.join(config.projectsDir, projectId, "source", "main.tex");
+    fs.writeFileSync(file, "Previous draft." + ending);
+    const onDisk = recoveredContent.replaceAll("\n", ending);
+    persisted.getText("source:main.tex").insert(0, onDisk);
     const statePath = collaborationStatePath(config, projectId);
     fs.mkdirSync(path.dirname(statePath), { recursive: true });
     fs.writeFileSync(statePath, Y.encodeStateAsUpdate(persisted));
@@ -782,9 +805,13 @@ describe("project collaboration", () => {
     const peer = await TestPeer.connect(app, projectId, adminCookie, { id: adminId, username: "admin", name: "Administrator" });
     try {
       await waitFor(() => peer.doc.getText("source:main.tex").toString() === recoveredContent);
-      await waitFor(() => fs.readFileSync(path.join(config.projectsDir, projectId, "source", "main.tex"), "utf8") === recoveredContent);
+      await waitFor(() => fs.readFileSync(file, "utf8") === onDisk);
       const receipt = await peer.flush();
       expect(receipt.revision).toBeGreaterThan(0);
+      const oldReader = new Y.Doc();
+      try {
+        expect(() => Y.applyUpdate(oldReader, fs.readFileSync(statePath))).toThrow();
+      } finally { oldReader.destroy(); }
     } finally { peer.destroy(); }
   });
 
@@ -819,7 +846,7 @@ describe("project collaboration", () => {
       await waitFor(() => {
         const repaired = new Y.Doc();
         try {
-          Y.applyUpdate(repaired, fs.readFileSync(statePath));
+          Y.applyUpdate(repaired, collaborationStateUpdate(fs.readFileSync(statePath)));
           return repaired.getMap("texlite:meta").get("compileStates") === undefined;
         } finally { repaired.destroy(); }
       });
@@ -936,7 +963,7 @@ describe("project collaboration", () => {
     try {
       await waitFor(() => peer.doc.getText("source:main.tex").toString() === sourceContent);
       const repaired = new Y.Doc();
-      Y.applyUpdate(repaired, fs.readFileSync(collaborationStatePath(config, projectId)));
+      Y.applyUpdate(repaired, collaborationStateUpdate(fs.readFileSync(collaborationStatePath(config, projectId))));
       expect(repaired.getText("source:main.tex").toString()).toBe(sourceContent);
       repaired.destroy();
     } finally { peer.destroy(); }
