@@ -51,28 +51,27 @@ jobs:
           if [ -z "$base" ]; then ahead=0; else ahead=$(git rev-list --count "$base..upstream/$UBR"); fi
 
           semver='^v?[0-9]+\.[0-9]+\.[0-9]+$'
+          upstream_latest=$(git ls-remote --tags --refs upstream | sed 's|.*refs/tags/||' | grep -E "$semver" | sort -V | tail -1 || true)
           ours=$(git tag --sort=-v:refname | grep -E "$semver" | head -1 || true)
-          upstream_tags=$(git ls-remote --tags --refs upstream | sed 's|.*refs/tags/||' | grep -E "$semver" | sort -V || true)
-          have=$(git tag | grep -E "$semver" || true)
-          newest=""
-          if [ -n "$upstream_tags" ]; then
-            while read -r t; do
-              [ -z "$t" ] && continue
-              grep -qx "$t" <<< "$have" || { newest="$t"; break; }
-            done < <(echo "$upstream_tags" | tac)
+          echo "local_latest=${ours:-none} upstream_latest=${upstream_latest:-none} behind=$ahead"
+
+          REF=""
+          if [ -n "$upstream_latest" ]; then
+            # 上游有 release tag：只跟 tag，独立 ref 拉取避免覆盖本地同名 tag
+            git fetch --quiet --no-tags upstream "refs/tags/$upstream_latest:refs/tags/_upstream_$upstream_latest"
+            if git merge-base --is-ancestor "refs/tags/_upstream_$upstream_latest" HEAD; then
+              echo "action=none" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            REF="refs/tags/_upstream_$upstream_latest"
+          else
+            # 上游没有任何 release tag（如 roundtable）：按提交数判断
+            if [ "$ahead" -eq 0 ]; then
+              echo "action=none" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            REF="upstream/$UBR"
           fi
 
-          echo "local_latest=${ours:-none}" "upstream_tag=${newest:-none}" "behind=$ahead"
-          if [ -z "$newest" ] && [ "$ahead" -eq 0 ]; then
-            echo "action=none" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-
-          REF="upstream/$UBR"
-          if [ -n "$newest" ]; then
-            git fetch --quiet --no-tags upstream "refs/tags/$newest"
-            REF="$newest"
-          fi
-          echo "merging $REF (${ahead} commits behind)" 
+          echo "merging $REF"
           if ! git merge --no-edit "$REF" > /tmp/merge.log 2>&1; then
             git merge --abort || true
             echo "action=conflict" >> "$GITHUB_OUTPUT"
@@ -82,12 +81,11 @@ jobs:
 
           # 构建校验：能编译才算合并成功
           if [ -f package.json ] && node -e "const p=require('./package.json');process.exit(p.scripts&&p.scripts.build?0:1)"; then
-            pm=pnpm
-            [ -f pnpm-lock.yaml ] || pm=npm
-            if ! (command -v pnpm >/dev/null || corepack enable >/dev/null 2>&1); then :; fi
+            pm=npm
+            [ -f pnpm-lock.yaml ] && { pm=pnpm; corepack enable >/dev/null 2>&1 || true; }
             if ! ($pm install --frozen-lockfile 2>/dev/null || $pm install) > /tmp/build.log 2>&1 \
                || ! $pm run build >> /tmp/build.log 2>&1; then
-              git reset --hard HEAD@{1} >/dev/null 2>&1 || git reset --hard "origin/$TARGET_BRANCH"
+              git reset --hard "origin/$TARGET_BRANCH" >/dev/null 2>&1 || true
               echo "action=build_failed" >> "$GITHUB_OUTPUT"
               tail -60 /tmp/build.log > /tmp/failure.log
               exit 0
@@ -95,7 +93,8 @@ jobs:
           fi
 
           echo "action=merged" >> "$GITHUB_OUTPUT"
-          echo "upstream_ref=$newest" >> "$GITHUB_OUTPUT"
+          echo "upstream_ref=${upstream_latest:-none}" >> "$GITHUB_OUTPUT"
+          echo "behind=$ahead" >> "$GITHUB_OUTPUT"
 
       - name: Decide version
         id: decide
@@ -106,13 +105,9 @@ jobs:
           ours=$(git tag --sort=-v:refname | grep -E "$semver" | head -1 || echo "v0.0.0")
           ours=${ours#v}
           up="${{ steps.merge.outputs.upstream_ref }}"
-          if [ -n "$up" ] && [ "$up" != "none" ]; then
-            up=${up#v}
-            if [ "$(printf '%s\n%s\n' "$ours" "$up" | sort -V | tail -1)" = "$up" ] && [ "$up" != "$ours" ]; then
-              next="$up"
-            else
-              next=$(echo "$ours" | awk -F. '{$3=$3+1; print $1"."$2"."$3}')
-            fi
+          up=${up#v}
+          if [ "$up" != "none" ] && [ -n "$up" ] && [ "$up" != "$ours" ]; then
+            next="$up"
           else
             next=$(echo "$ours" | awk -F. '{$3=$3+1; print $1"."$2"."$3}')
           fi
